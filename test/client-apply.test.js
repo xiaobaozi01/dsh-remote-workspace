@@ -1,0 +1,1329 @@
+// dsh-remote-workspace — client bundle runtime smoke test.
+// The static self-check parses client.js but never calls apply(); this loads the
+// bundle the way the module loader does and runs apply() against a stubbed cordis
+// context, so a load-time crash (bad hook, missing guard, wrong ctx key) fails CI.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+const element = (type, props, ...children) => ({ type, props, children });
+class Component {
+  constructor(props) { this.props = props; this.state = {}; }
+  setState(next) { this.state = Object.assign({}, this.state, typeof next === 'function' ? next(this.state) : next); }
+}
+const reactStub = {
+  createElement: element,
+  useState: () => [{}, () => {}],
+  useEffect: () => {},
+  useRef: () => ({ current: null }),
+  Component,
+  Fragment: 'Fragment',
+};
+const zodStub = { z: { any: () => ({}) } };
+const primitivesStub = new Proxy({}, {
+  get: (target, key) => (typeof key === 'string' ? (props) => element(key, props) : undefined),
+});
+const requireStub = (id) => {
+  if (id === 'react') return reactStub;
+  if (id === 'zod') return zodStub;
+  if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitivesStub;
+  throw new Error('client.js required an unexpected module: ' + id);
+};
+
+let loaded = null;
+const intervals = [];
+// Timers are queued and flushed by tick(), so a paint debounce never wedges the
+// next one (a stub that runs the callback synchronously would leave paintTimer set).
+const pendingTimeouts = [];
+let nextTimeoutId = 1;
+globalThis.window = {
+  setTimeout: (fn) => { const id = nextTimeoutId++; pendingTimeouts.push({ id, fn }); return id; },
+  clearTimeout: (id) => { const index = pendingTimeouts.findIndex((entry) => entry.id === id); if (index !== -1) pendingTimeouts.splice(index, 1); },
+  setInterval: (fn) => { intervals.push(fn); return intervals.length; },
+  clearInterval: () => {},
+  localStorage: { getItem: () => null, setItem: () => {} },
+};
+window.__ModuleLoader__ = { load: (options) => { loaded = options; } };
+(0, eval)(code);
+assert.ok(loaded, 'window.__ModuleLoader__.load was not called');
+
+// Minimal DOM: the bundle injects one stylesheet at load and the presence dots
+// read workspace rows plus their title span.
+function fakeRow(workspaceId, { title = null } = {}) {
+  const attrs = new Map([['data-row-key', 'workspace:' + workspaceId]]);
+  const titleNode = title === null ? null : {
+    attrs: new Map(),
+    getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; },
+    setAttribute(name, value) { this.attrs.set(name, value); },
+    hasAttribute(name) { return this.attrs.has(name); },
+    removeAttribute(name) { this.attrs.delete(name); },
+  };
+  return {
+    attrs,
+    titleNode,
+    getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; },
+    setAttribute(name, value) { this.attrs.set(name, value); },
+    hasAttribute(name) { return this.attrs.has(name); },
+    removeAttribute(name) { this.attrs.delete(name); },
+    children: [],
+    querySelector(selector) { return selector.includes('_title') ? titleNode : null; },
+  };
+}
+
+let rows = [];
+globalThis.document = {
+  body: {},
+  documentElement: {},
+  querySelector: () => null,
+  createElement: () => ({ dataset: {}, textContent: '' }),
+  head: { appendChild: () => {} },
+  querySelectorAll: () => rows,
+};
+// Fire the newest observer: earlier applies in previous tests leave their own
+// observer behind, and replaying those would poke at stale closures.
+const mutationObservers = [];
+globalThis.MutationObserver = class {
+  constructor(callback) { this.callback = callback; mutationObservers.push(this); }
+  observe() {}
+  disconnect() {}
+};
+const fireMutations = () => {
+  const observer = mutationObservers[mutationObservers.length - 1];
+  if (observer) observer.callback();
+};
+
+function flushTimeouts() {
+  let guard = 0;
+  while (pendingTimeouts.length > 0 && guard < 1000) {
+    guard += 1;
+    pendingTimeouts.shift().fn();
+  }
+}
+
+const tick = async () => {
+  flushTimeouts();
+  await new Promise((resolve) => setImmediate(resolve));
+  flushTimeouts();
+};
+
+function makeCtx(ssh, services = {}) {
+  const effects = [];
+  const slots = [];
+  const slotRegistrations = [];
+  const menuRegistrations = [];
+  const scoped = () => ({ ...services, get: (key) => services[key] });
+  const ctx = {
+    get: (key) => services[key],
+    locale: {
+      register: () => {},
+      bind: () => (key, params) => (params ? key + JSON.stringify(params) : key),
+      getSnapshot: () => ({ active: 'en' }),
+    },
+    effect(fn) { effects.push(fn()); },
+    on() { return () => {}; },
+    inject(deps, fn) {
+      if (Array.isArray(deps) && deps[0] === 'contextMenus') {
+        fn({
+          locale: ctx.locale,
+          effect: (f) => f(),
+          contextMenus: { register: (c) => { menuRegistrations.push(c); return () => {}; } },
+        });
+        return;
+      }
+      if (Array.isArray(deps) && deps.includes('sidebarRightTabs')) {
+        fn({ ...scoped(), effect: (f) => f() });
+        return;
+      }
+      if (Array.isArray(deps) && deps.includes('sidebarRight')) {
+        fn(scoped());
+        return;
+      }
+      // Optional client service: only a present better-sidebar triggers the
+      // callback, exactly like Cordis (the fiber waits while the service is
+      // absent). The bridge effect must be tracked so tests can dispose it.
+      if (Array.isArray(deps) && deps.includes('betterSidebar')) {
+        if (services.betterSidebar !== undefined) {
+          fn({ ...scoped(), effect: (f) => { effects.push(f()); } });
+        }
+        return;
+      }
+      fn({ remote: { ssh } });
+    },
+    slots: {
+      inject(name, fn) { slots.push(name); try { fn(); } catch { /* generator bodies do not run here */ } },
+      register(registration) { slotRegistrations.push(registration); return () => {}; },
+    },
+    remote: {
+      $mount: () => Promise.resolve(),
+      $on: () => () => {},
+      $stream: () => ({ dispose: () => {}, [Symbol.asyncIterator]: async function* () {} }),
+    },
+    uiWorkspace: {},
+  };
+  return { ctx, effects, slots, slotRegistrations, menuRegistrations };
+}
+
+/** A tiny observable snapshot with a test-only setter. */
+function observable(value) {
+  const listeners = new Set();
+  return {
+    getSnapshot: () => value,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    set(next) { value = next; for (const listener of [...listeners]) listener(); },
+  };
+}
+
+/** A tab-type registry fake: registration enters in force, the disposer restores the seed. */
+function fakeRegistry(seed = {}) {
+  const state = { base: { ...seed }, inForce: { ...seed }, registered: [], disposed: [], listeners: new Set() };
+  const notify = () => { for (const listener of [...state.listeners]) listener(); };
+  return {
+    state,
+    get: (kind) => state.inForce[kind],
+    subscribe(listener) { state.listeners.add(listener); return () => state.listeners.delete(listener); },
+    register(def) {
+      state.registered.push(def);
+      state.inForce[def.kind] = def;
+      notify();
+      return () => {
+        state.disposed.push(def);
+        if (state.inForce[def.kind] === def) {
+          if (state.base[def.kind] === undefined) delete state.inForce[def.kind];
+          else state.inForce[def.kind] = state.base[def.kind];
+        }
+        notify();
+      };
+    },
+    replace(kind, def) { state.base[kind] = def; state.inForce[kind] = def; notify(); },
+  };
+}
+
+/** A `files` page definition shaped like DSH's builtin or better-sidebar's takeover. */
+function filesPageDefinition({ id, label, description, order = 10 }) {
+  return {
+    id,
+    kind: 'files',
+    priority: 'extension',
+    title: () => label,
+    guide: [{ id: 'files', order, title: () => label, description: () => description, icon: () => null }],
+  };
+}
+
+function applyWith(options = {}) {
+  const registry = options.registry;
+  if (options.conflict) {
+    const original = registry.register;
+    registry.register = (def) => {
+      if (def.kind === 'files') throw new Error('sidebarRight: tab kind "files" is already registered (extension)');
+      return original.call(registry, def);
+    };
+  }
+  const mounted = observable('s1');
+  const sessions = { list: { getSnapshot: () => ({ byId: {
+    s1: { cwd: '/Users/me/.dsh/remote/host-1/L3Nydi9hcHA' },
+    s2: { cwd: '/Users/me/project' },
+  } }) } };
+  class FakeSidebarRight {
+    constructor() { this.mounted = mounted; }
+    openResource() {}
+    openResourceIn() {}
+  }
+  const made = makeCtx(undefined, { sidebarRight: new FakeSidebarRight(), sessions, sidebarRightTabs: registry });
+  loaded.factory(requireStub).apply(made.ctx);
+  return { ...made, registry, mounted };
+}
+
+test('the files takeover reuses the replaced page title and guide verbatim', () => {
+  const base = filesPageDefinition({ id: '@deepseek-ai/dsh-client-ui-sidebar-files', label: '工作区文件', description: '浏览会话工作区的文件' });
+  const registry = fakeRegistry({ files: base });
+  const harness = applyWith({ registry });
+
+  const takeover = registry.state.registered.find((def) => def.id === FILES_TAKEOVER_ID);
+  assert.ok(takeover, 'the files takeover is registered for a remote session');
+  assert.equal(takeover.kind, 'files');
+  assert.equal(takeover.priority, 'extension');
+  assert.equal(takeover.keepMounted, true);
+  // The menu row is the replaced page's own functions: identical in every locale.
+  assert.equal(takeover.title, base.title);
+  assert.equal(takeover.guide.length, 1);
+  assert.equal(takeover.guide[0].order, 10);
+  assert.equal(takeover.guide[0].title, base.guide[0].title);
+  assert.equal(takeover.guide[0].description, base.guide[0].description);
+  assert.equal(takeover.guide[0].icon, base.guide[0].icon);
+  assert.equal(registry.state.inForce.files.id, FILES_TAKEOVER_ID);
+  // No standalone row while the takeover works.
+  assert.equal(registry.state.registered.some((def) => def.id === FALLBACK_ID), false);
+  // Both bodies are registered (takeover id and standalone id).
+  const bodyKeys = harness.slotRegistrations.filter((r) => r.name === 'sidebar.right.pane.tab').map((r) => r.key).sort();
+  assert.deepEqual(bodyKeys, [FALLBACK_ID, FILES_TAKEOVER_ID].sort());
+  // Local session releases it; switching back re-takes it.
+  harness.mounted.set('s2');
+  assert.equal(registry.state.inForce.files.id, base.id);
+  harness.mounted.set('s1');
+  assert.equal(registry.state.inForce.files.id, FILES_TAKEOVER_ID);
+});
+
+test('a files-kind conflict hides the owning row and substitutes our page with the same row', () => {
+  const competitor = filesPageDefinition({ id: 'dsh-better-sidebar:files', label: '文件', description: '它原本的描述' });
+  const originalGuide = competitor.guide;
+  const registry = fakeRegistry({ files: competitor });
+  const harness = applyWith({ registry, conflict: true });
+
+  // The owner's row is hidden; our page carries the identical row functions.
+  assert.deepEqual(competitor.guide, []);
+  const fallback = registry.state.registered.find((def) => def.id === FALLBACK_ID);
+  assert.ok(fallback, 'the standalone page stands in for the hidden row');
+  assert.equal(fallback.kind, FALLBACK_KIND);
+  assert.equal(fallback.title, competitor.title);
+  assert.equal(fallback.guide.length, 1);
+  assert.equal(fallback.guide[0].title, originalGuide[0].title);
+  assert.equal(fallback.guide[0].description, originalGuide[0].description);
+  assert.equal(fallback.guide[0].icon, originalGuide[0].icon);
+  assert.equal(fallback.guide[0].order, 10);
+  assert.equal(registry.state.inForce[FALLBACK_KIND].id, FALLBACK_ID);
+
+  // Leaving the remote session restores the owner's row and drops ours.
+  harness.mounted.set('s2');
+  assert.equal(competitor.guide, originalGuide);
+  assert.equal(registry.state.inForce[FALLBACK_KIND], undefined);
+  // Switching back hides and substitutes again.
+  harness.mounted.set('s1');
+  assert.deepEqual(competitor.guide, []);
+  assert.equal(registry.state.inForce[FALLBACK_KIND].id, FALLBACK_ID);
+});
+
+test('a frozen owner guide degrades to an entry-less page without adding a row', () => {
+  const competitor = filesPageDefinition({ id: 'dsh-better-sidebar:files', label: '文件', description: 'x' });
+  const guide = competitor.guide;
+  Object.defineProperty(competitor, 'guide', {
+    get: () => guide,
+    set: () => { throw new Error('sidebarRight: definition is frozen'); },
+    enumerable: true,
+    configurable: true,
+  });
+  const registry = fakeRegistry({ files: competitor });
+  applyWith({ registry, conflict: true });
+
+  assert.equal(competitor.guide, guide, 'the owner row is left untouched');
+  const fallback = registry.state.registered.find((def) => def.id === FALLBACK_ID);
+  assert.ok(fallback, 'the opens still have a page to land on');
+  assert.equal(fallback.guide, undefined, 'no new menu row is added');
+});
+
+test('a re-registered files page has its row hidden again', () => {
+  const first = filesPageDefinition({ id: 'dsh-better-sidebar:files', label: '文件', description: 'one' });
+  const registry = fakeRegistry({ files: first });
+  applyWith({ registry, conflict: true });
+  assert.deepEqual(first.guide, []);
+
+  const second = filesPageDefinition({ id: 'dsh-better-sidebar:files', label: '文件', description: 'two' });
+  const secondGuide = second.guide;
+  registry.replace('files', second);
+  assert.deepEqual(second.guide, []);
+  assert.equal(first.guide.length, 1, "the previous owner's row is restored first");
+  const latest = registry.state.registered.filter((def) => def.id === FALLBACK_ID).at(-1);
+  assert.equal(latest.guide[0].title, secondGuide[0].title);
+  assert.equal(latest.guide[0].description, secondGuide[0].description);
+});
+
+const FILES_TAKEOVER_ID = '@xiaobaozi01/dsh-remote-workspace/workspace-files';
+const FALLBACK_ID = '@xiaobaozi01/dsh-remote-workspace/files';
+const FALLBACK_KIND = 'dsh-remote-workspace-files';
+const BUILTIN_FILES_ID = '@deepseek-ai/dsh-client-ui-sidebar-files';
+const REMOTE_PLACEHOLDER = '/Users/me/.dsh/remote/host-1/L3Nydi9hcHA'; // decodes to /srv/app
+
+/** A client context whose right Sidebar is a fake with the panel's native APIs. */
+function routingHarness(options = {}) {
+  const calls = { opened: [], panels: [], closed: [] };
+  class FakeSidebarRight {
+    constructor() {
+      // The concrete controller has openTabIn; older faces do not. Own property
+      // so a harness can model either shape.
+      if (options.targeted !== false) {
+        this.openTabIn = (sessionId, kind, opts) => {
+          if (options.openTabInThrows) throw new Error('targeted open failed');
+          calls.panels.push({ method: 'openTabIn', sessionId, kind, options: opts });
+        };
+      }
+    }
+    openResource(address, opts) { calls.opened.push({ method: 'openResource', address, options: opts }); }
+    openResourceIn(sessionId, address, opts) { calls.opened.push({ method: 'openResourceIn', sessionId, address, options: opts }); }
+    openTab(kind, opts) {
+      if (options.openTabThrows) throw new Error('no tab type is registered as "' + kind + '"');
+      calls.panels.push({ method: 'openTab', kind, options: opts });
+    }
+    close(tabId) { calls.closed.push(tabId); }
+  }
+  const sidebarRight = new FakeSidebarRight();
+  sidebarRight.openTabs = { getSnapshot: () => options.staleTabs || [] };
+  sidebarRight.mounted = { getSnapshot: () => (options.mounted === undefined ? 's1' : options.mounted) };
+  const sessions = { list: { getSnapshot: () => ({ byId: {
+    s1: { cwd: options.remoteCwd || REMOTE_PLACEHOLDER },
+    s2: { cwd: '/Users/me/project' },
+  } }) } };
+  const inForce = options.inForce || 'takeover';
+  const tabs = {
+    get(kind) {
+      if (kind === 'text') return { kind: 'text', canOpen: () => true };
+      if (kind === 'files') {
+        if (inForce === 'takeover') return { id: FILES_TAKEOVER_ID, kind: 'files' };
+        return { id: BUILTIN_FILES_ID, kind: 'files' };
+      }
+      if (kind === FALLBACK_KIND) return inForce === 'fallback' ? { id: FALLBACK_ID, kind: FALLBACK_KIND } : undefined;
+      return undefined;
+    },
+  };
+  const { ctx } = makeCtx(undefined, { sidebarRight, sessions, sidebarRightTabs: tabs });
+  loaded.factory(requireStub).apply(ctx);
+  return { calls, ctx, right: ctx.get('sidebarRight') };
+}
+
+test('a remote text file link opens the native remote-files panel with a navigation seed', () => {
+  const address = 'dsh-resource://file/session/s1//srv/app/notes.txt';
+  const staleTabs = [
+    { sessionId: 's1', tabId: 'tab-editor', kind: 'editor', contentId: address },
+    { sessionId: 's1', tabId: 'tab-text', kind: 'text', contentId: address },
+    { sessionId: 's1', tabId: 'tab-other', kind: 'text', contentId: 'dsh-resource://file/session/s1/other.txt' },
+  ];
+  const { calls, right } = routingHarness({ staleTabs, targeted: false });
+  right.openResource(address, { params: { line: 3 } });
+
+  assert.equal(calls.opened.length, 0, 'the panel open must not go through openResource');
+  assert.equal(calls.panels.length, 1);
+  assert.equal(calls.panels[0].method, 'openTab');
+  assert.equal(calls.panels[0].kind, 'files');
+  assert.equal(calls.panels[0].options.params.__rwOpen.path, '/srv/app/notes.txt');
+  assert.equal(calls.panels[0].options.params.__rwOpen.line, 3);
+  assert.equal(typeof calls.panels[0].options.params.__rwOpen.nonce, 'string');
+  // The stale local rendering of the same file is cleaned up; other tabs stay.
+  assert.deepEqual(calls.closed.sort(), ['tab-editor', 'tab-text']);
+});
+
+test('relative addresses resolve inside the remote root and targeted opens use openTabIn', () => {
+  const { calls, right } = routingHarness();
+  right.openResource('dsh-resource://file/session/s1/notes.txt');
+  assert.equal(calls.panels[0].options.params.__rwOpen.path, '/srv/app/notes.txt');
+
+  right.openResourceIn('s1', 'dsh-resource://file/session/s1//srv/app/docs/readme.md', { revealIfOpened: false });
+  const targeted = calls.panels.at(-1);
+  assert.equal(targeted.method, 'openTabIn');
+  assert.equal(targeted.sessionId, 's1');
+  assert.equal(targeted.kind, 'files');
+  assert.equal(targeted.options.params.__rwOpen.path, '/srv/app/docs/readme.md');
+
+  // When the kind takeover is impossible, the standalone page carries the open.
+  const fallback = routingHarness({ inForce: 'fallback' });
+  fallback.right.openResource('dsh-resource://file/session/s1//srv/app/notes.txt');
+  assert.equal(fallback.calls.panels[0].kind, FALLBACK_KIND);
+  // With neither page in force the native preview stays.
+  const none = routingHarness({ inForce: 'none' });
+  none.right.openResource('dsh-resource://file/session/s1//srv/app/notes.txt');
+  assert.equal(none.calls.panels.length, 0);
+  assert.equal(none.calls.opened.at(-1).options.kind, 'text');
+});
+
+test('every remote file link opens the panel; non-panel cases stay untouched', () => {
+  const addressOf = (path) => 'dsh-resource://file/session/s1/' + path;
+  const { calls, right } = routingHarness();
+  // Spreadsheets, Office and delimited text now land in our panel too.
+  for (const path of ['/srv/app/data.xlsx', '/srv/app/book.docx', '/srv/app/sheet.csv', '/srv/app/deck.pptx', '/srv/app/report.pdf', '/srv/app/pic.png', '/srv/app/notes.txt', '/srv/app/Makefile', '/srv/app/readme.md']) {
+    const before = calls.panels.length;
+    right.openResource(addressOf(path));
+    assert.equal(calls.panels.length, before + 1, path + ' must open the remote panel');
+    assert.equal(calls.panels.at(-1).options.params.__rwOpen.path, path);
+  }
+  assert.equal(calls.opened.length, 0, 'no link should go through the resource opener');
+  // Outside the remote workspace root there is no panel representation; the
+  // registry's own text preview keeps that pre-existing fallback (no panel UI).
+  right.openResource(addressOf('/tmp/scratch.txt'));
+  assert.equal(calls.opened.at(-1).options.kind, 'text');
+  // A page type that cannot accept the open leaves the registry's routing alone.
+  const failing = routingHarness({ openTabThrows: true, targeted: false });
+  failing.right.openResource(addressOf('/srv/app/notes.txt'));
+  assert.equal(failing.calls.panels.length, 0);
+  // A local Session and an explicit kind are never redirected.
+  const local = routingHarness();
+  local.right.openResource('dsh-resource://file/session/s2/notes.txt');
+  assert.equal(local.calls.opened.at(-1).options, undefined);
+  local.right.openResource('dsh-resource://file/session/s2/notes.txt', { kind: 'editor' });
+  assert.deepEqual(local.calls.opened.at(-1).options, { kind: 'editor' });
+  // The page is per Session: another Session on screen is not the panel's.
+  const cross = routingHarness({ mounted: 's2' });
+  cross.right.openResource(addressOf('/srv/app/notes.txt'));
+  assert.equal(cross.calls.panels.length, 0);
+});
+
+test('remote file-address helpers fold, contain and classify paths', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const cwd = REMOTE_PLACEHOLDER;
+  assert.equal(internals.sshFileAddressPath('dsh-resource://file/session/s1//srv/app/a%20b.md'), '/srv/app/a b.md');
+  assert.equal(internals.sshFileAddressPath('sidebar://guide'), null);
+  assert.equal(internals.sshRemoteAddressTarget(cwd, 'notes.txt'), '/srv/app/notes.txt');
+  assert.equal(internals.sshRemoteAddressTarget(cwd, '/srv/app/docs/a.md'), '/srv/app/docs/a.md');
+  assert.equal(internals.sshRemoteAddressTarget(cwd, cwd + '/docs/a.md'), '/srv/app/docs/a.md');
+  assert.equal(internals.sshRemoteAddressTarget(cwd, '/srv/app'), '/srv/app');
+  assert.equal(internals.sshRemoteAddressTarget(cwd, '/srv/app/../etc/passwd'), null);
+  assert.equal(internals.sshRemoteAddressTarget(cwd, '/tmp/x'), null);
+  assert.equal(internals.sshRemoteAddressTarget(cwd, '../../x'), null);
+  assert.equal(internals.sshRemoteAddressTarget('/Users/me/project', 'a.txt'), null);
+  assert.equal(internals.remoteRelForSeed('/srv/app', '/srv/app/docs/a.md'), 'docs/a.md');
+  assert.equal(internals.remoteRelForSeed('/srv/app', '/srv/app'), '');
+  assert.equal(internals.remoteRelForSeed('/srv/app', '/tmp/x'), null);
+  assert.equal(internals.remoteRelForSeed('/srv/app', './docs/a.md'), 'docs/a.md');
+  const seeded = internals.rwSeedFromTab({ meta: { __rwOpen: { path: '/srv/app/a.md', line: 4, nonce: 'n1' } } });
+  assert.equal(seeded.path, '/srv/app/a.md');
+  assert.equal(seeded.line, 4);
+  assert.match(seeded.key, /n1/);
+  assert.equal(internals.rwSeedFromTab({ path: '/srv/app/a.md', line: 2 }).key, 'p:/srv/app/a.md|2');
+  assert.equal(internals.rwSeedFromTab(null), null);
+});
+
+test('the routing guard is inert without the native preview and survives re-apply', () => {
+  const placeholder = '/Users/me/.dsh/remote/host-1/L3Nydi9hcHA';
+  const remoteAddress = 'dsh-resource://file/session/s1//srv/app/notes.txt';
+  const calls = [];
+  class FakeSidebarRight {
+    openResource(address, options) { calls.push({ method: 'openResource', address, options }); }
+    openResourceIn(sessionId, address, options) { calls.push({ method: 'openResourceIn', sessionId, address, options }); }
+  }
+  const make = (tabs, applyTwice) => {
+    calls.length = 0;
+    const sidebarRight = new FakeSidebarRight();
+    const sessions = { list: { getSnapshot: () => ({ byId: { s1: { cwd: placeholder } } }) } };
+    const { ctx } = makeCtx(undefined, { sidebarRight, sessions, sidebarRightTabs: tabs });
+    loaded.factory(requireStub).apply(ctx);
+    if (applyTwice) loaded.factory(requireStub).apply(ctx);
+    return ctx.get('sidebarRight');
+  };
+  // No native preview type: leave the registry's routing alone.
+  const withoutText = make({ get: () => undefined }, false);
+  withoutText.openResource(remoteAddress);
+  assert.equal(calls.at(-1).options, undefined);
+  // Re-applying over the same controller keeps exactly one wrapper installed.
+  const right = make({ get: () => ({ kind: 'text', canOpen: () => true }) }, true);
+  right.openResource(remoteAddress);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].options.kind, 'text');
+});
+
+test('the client bundle has no hard better-sidebar dependency', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // The editor bridge is OPTIONAL: no package require and no direct service
+  // property read. It may only be reached through ctx.inject/ctx.get, so a
+  // profile without better-sidebar loads the client unchanged.
+  assert.equal(/require\(\s*['"]dsh-better-sidebar['"]\s*\)/.test(source), false,
+    'client.js must not require the better-sidebar package');
+  assert.equal(/\bctx\.betterSidebar\b/.test(source), false,
+    'client.js must reach the optional service through ctx.inject/ctx.get only');
+});
+
+test('Office and delimited files preview inside the panel', () => {
+  const internals = loaded.factory(requireStub).__internals;
+
+  // Office documents convert to PDF inside the panel; CSV/TSV render as a table.
+  for (const path of ['/srv/app/data.xlsx', '/srv/app/book.docx', '/srv/app/deck.pptx', '/srv/app/legacy.xls', '/srv/app/old.ppt']) {
+    assert.equal(internals.rwOfficePreviewExtension(path), true, path);
+  }
+  for (const path of ['/srv/app/notes.md', '/srv/app/main.ts', '/srv/app/pic.png', '/srv/app/report.pdf', '/srv/app/sheet.csv', '/srv/app/archive.zip', '/srv/app/Makefile']) {
+    assert.equal(internals.rwOfficePreviewExtension(path), false, path);
+  }
+  assert.equal(internals.rwTableDelimiter('sheet.csv'), ',');
+  assert.equal(internals.rwTableDelimiter('a.TSV'), '\t');
+  for (const name of ['notes.md', 'main.ts', 'pic.png', 'report.pdf', 'book.docx']) {
+    assert.equal(internals.rwTableDelimiter(name), null, name);
+  }
+});
+
+test('preview plans classify every file family', () => {
+  const plan = loaded.factory(requireStub).__internals.rwPreviewPlan;
+  assert.deepEqual(plan('a.png'), { kind: 'image', load: 'media', skeleton: 'image' });
+  assert.deepEqual(plan('a.avif'), { kind: 'image', load: 'media', skeleton: 'image' });
+  assert.deepEqual(plan('a.pdf'), { kind: 'pdf', load: 'media', skeleton: 'pdf' });
+  assert.deepEqual(plan('sheet.csv'), { kind: 'table', load: 'text', skeleton: 'sheet' });
+  assert.deepEqual(plan('book.xlsx'), { kind: 'office', load: 'office', skeleton: 'sheet' });
+  assert.deepEqual(plan('report.docx'), { kind: 'office', load: 'office', skeleton: 'document' });
+  assert.deepEqual(plan('deck.pptx'), { kind: 'office', load: 'office', skeleton: 'slides' });
+  assert.deepEqual(plan('notes.md'), { kind: 'markdown', load: 'text', skeleton: 'text' });
+  assert.deepEqual(plan('notes.rtf'), { kind: 'text', load: 'text', skeleton: 'text' });
+  assert.deepEqual(plan('flat.fods'), { kind: 'text', load: 'text', skeleton: 'text' });
+  assert.deepEqual(plan('Makefile'), { kind: 'text', load: 'text', skeleton: 'text' });
+  for (const name of ['x.zip', 'x.tar.gz', '中华孝道.mp3', 'clip.mov', 'tool.exe', 'pic.tiff', 'pic.heic', 'doc.odt', 'sheet.ods', 'deck.odp', 'doc.pages', 'deck.key']) {
+    assert.deepEqual(plan(name), { kind: 'unsupported', load: 'none', skeleton: null }, name);
+  }
+  // Explicit media wins over the extension.
+  assert.deepEqual(plan('weird.pdf', 'image'), { kind: 'image', load: 'media', skeleton: 'image' });
+  assert.deepEqual(plan('a.mp3', 'pdf'), { kind: 'pdf', load: 'media', skeleton: 'pdf' });
+});
+
+test('only loading kinds keep a skeleton variant', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  for (const cls of ['rw-skel-video', 'rw-skel-sheet-grid', 'rw-skel-doc-page']) {
+    assert.match(source, new RegExp('\\.' + cls + '\\{'), cls);
+  }
+  for (const cls of ['rw-skel-audio', 'rw-skel-wave', 'rw-skel-archive-wrap', 'rw-skel-binary-wrap', 'rw-skel-file-glyph']) {
+    assert.equal(new RegExp('\\.' + cls + '\\{').test(source), false, cls);
+  }
+  assert.match(source, /\.rw-skel-sheet-wrap\{[^}]*min-height/);
+  assert.match(source, /\.rw-skel-doc-page\{[^}]*min-height/);
+});
+
+test('unsupported types are classified before any read', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(source, /var plan = rwPreviewPlan\(name, media\);/);
+  assert.match(source, /plan\.load === 'none'[\s\S]{0,700}status: 'unsupported'/);
+  assert.equal(/settlePreview/.test(source), false);
+  assert.equal(/RW_PREVIEW_SKELETON_MS/.test(source), false);
+  assert.match(source, /function renderUnsupportedPage\(/);
+  assert.match(source, /remoteFiles\.menuDownload/);
+});
+
+test('the unsupported page keeps the lock mark', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /icon:\s*remoteEntryIcon/);
+  assert.doesNotMatch(source, /props\.icon \? props\.icon : art/);
+  const match = source.match(/function renderUnsupportedPage\(preview, options\) \{([\s\S]*?)\n      \}/);
+  assert.ok(match);
+  assert.doesNotMatch(match[1], /icon:/);
+});
+
+test('the too-large copy no longer names image/PDF/text', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(source, /previewTooLargeDesc": "文件超过预览大小上限；可下载后用本地应用打开。"/);
+  assert.doesNotMatch(source, /previewTooLargeDesc": "[^"]*图片/);
+});
+
+test('the loading skeleton appears only after a short delay', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // Fast previews must not flash a skeleton: it is invisible for 300ms and only
+  // then fades in (fill-mode both applies the from keyframe during the delay).
+  assert.match(source, /@keyframes rw-skel-appear\{from\{opacity:0\}to\{opacity:1\}\}/);
+  assert.match(source, /\.rw-preview-loading\{[^}]*animation:rw-skel-appear \.12s linear 300ms both/);
+});
+
+test('skeleton bars are theme-adaptive and always visible', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // The light theme maps bg-layer-1/2/3 to the same white; bars must not use it.
+  assert.match(source, /\.rw-skel\{[^}]*background-color:/);
+  assert.match(source, /\.rw-skel\{[^}]*label-tertiary/);
+  assert.equal(/\.rw-skel\{[^}]*bg-layer-2/.test(source), false);
+  // The shimmer window must stay over the element (200% sized image, 0-100%).
+  assert.match(source, /@keyframes rw-shimmer\{from\{background-position:100% 0\}to\{background-position:0% 0\}\}/);
+});
+
+test('the loading skeleton has a definite height', () => {
+  const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // A flex column with no definite parent height collapses its bars; the
+  // skeleton must paint even then (see the panel's loading state).
+  assert.match(source, /\.rw-preview-loading\{[^}]*min-height:\s*\d+px/);
+  assert.match(source, /\.rw-skel-preview\{[^}]*min-height:\s*\d+px/);
+  assert.match(source, /\.rw-root>\.rw-preview-wrap\{[^}]*flex:1 1 auto/);
+});
+
+test('csv/tsv parsing is bounded and handles RFC4180 quoting', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const simple = internals.rwParseDelimited('name,size\nnotes.txt,12\nmain.ts,40\n', ',');
+  assert.deepEqual(simple.header, ['name', 'size']);
+  assert.deepEqual(simple.rows, [['notes.txt', '12'], ['main.ts', '40']]);
+  assert.equal(simple.truncated, false);
+
+  const quoted = internals.rwParseDelimited('a,b\n"x,y","he said ""hi"""\n"multi\nline",z', ',');
+  assert.deepEqual(quoted.rows, [['x,y', 'he said "hi"'], ['multi\nline', 'z']]);
+
+  const crlf = internals.rwParseDelimited('\ufeffh1\th2\r\nv1\tv2\r\n', '\t');
+  assert.deepEqual(crlf.header, ['h1', 'h2']);
+  assert.deepEqual(crlf.rows, [['v1', 'v2']]);
+
+  const empty = internals.rwParseDelimited('', ',');
+  assert.deepEqual(empty.header, []);
+  assert.deepEqual(empty.rows, []);
+
+  const manyRows = ['h'];
+  for (let i = 0; i < 2100; i += 1) manyRows.push('r' + i);
+  const bounded = internals.rwParseDelimited(manyRows.join('\n'), ',');
+  assert.equal(bounded.truncated, true);
+  assert.ok(bounded.rows.length <= 1999, 'bounded rows');
+
+  const wide = ['h'];
+  for (let i = 0; i < 140; i += 1) wide.push('c' + i);
+  const wideParsed = internals.rwParseDelimited(wide.join(','), ',');
+  assert.equal(wideParsed.header.length, 128);
+  assert.equal(wideParsed.truncated, true);
+});
+
+test('Office conversion results and failures map to actionable states', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'unavailable' } }), 'remoteFiles.officeUnavailable');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'timeout' } }), 'remoteFiles.officeTimeout');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'input-too-large' } }), 'remoteFiles.officeTooLarge');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'invalid-document' } }), 'remoteFiles.officeInvalid');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'busy' } }), 'remoteFiles.officeBusy');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'document-render/failed', details: { reason: 'source-changed' } }), 'remoteFiles.officeChanged');
+  assert.equal(internals.rwOfficeFailureKey({ code: 'gateway/internal', message: 'boom' }), 'remoteFiles.officeFailed');
+  assert.equal(internals.rwOfficeFailureKey(null), 'remoteFiles.officeFailed');
+
+  const pdf = new Uint8Array([37, 80, 68, 70]);
+  assert.equal(internals.rwOfficeResultPdf({ ok: true, value: { data: pdf, bytes: 4 } }), pdf);
+  assert.equal(internals.rwOfficeResultPdf({ ok: false, error: { code: 'x' } }), null);
+  assert.equal(internals.rwOfficeResultPdf({ ok: true, value: { data: new Uint8Array(0) } }), null);
+  assert.equal(internals.rwOfficeResultPdf({ ok: true, value: { data: [1, 2] } }), null);
+  assert.equal(internals.rwOfficeResultPdf({ ok: true, value: { data: pdf, bytes: 65 * 1024 * 1024 } }), null);
+});
+
+test('file rows use the platform file-type artwork with a glyph fallback', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const fileEl = internals.remoteEntryIcon('/srv/app/src/main.ts', false);
+  assert.equal(typeof fileEl.type, 'function');
+  const fileInner = fileEl.type(fileEl.props);
+  assert.equal(fileInner.type, 'FileTypeIcon');
+  assert.equal(fileInner.props.path, '/srv/app/src/main.ts');
+  assert.equal(fileInner.props.size, 14);
+
+  const dirEl = internals.remoteEntryIcon('/srv/app/src', true);
+  const dirInner = dirEl.type(dirEl.props);
+  assert.equal(dirInner.type, 'FileTypeIcon');
+  assert.deepEqual(dirInner.props, { kind: 'folder', size: 14 });
+
+  // An older host without FileTypeIcon keeps the plugin's own glyphs.
+  const glyphStub = new Proxy({
+    FileTypeIcon: undefined,
+    FolderGlyph: (props) => element('FolderGlyph', props),
+    FileGlyph: (props) => element('FileGlyph', props),
+  }, {
+    get(target, key) {
+      if (typeof key !== 'string') return undefined;
+      if (Object.prototype.hasOwnProperty.call(target, key)) return target[key];
+      return (props) => element(key, props);
+    },
+  });
+  const stubRequire = (id) => {
+    if (id === 'react') return reactStub;
+    if (id === 'zod') return zodStub;
+    if (id === '@deepseek-ai/dsh-client-ui-primitives') return glyphStub;
+    throw new Error('unexpected module: ' + id);
+  };
+  const fallback = loaded.factory(stubRequire).__internals;
+  // The local SVG glyphs take over; neither row may use FileTypeIcon.
+  const fallbackFile = fallback.remoteEntryIcon('/srv/app/main.ts', false);
+  assert.equal(typeof fallbackFile.type, 'function');
+  assert.equal(fallbackFile.type(fallbackFile.props).type, 'svg');
+  assert.equal(fallbackFile.props.size, 14);
+  const fallbackDir = fallback.remoteEntryIcon('/srv/app', true);
+  assert.equal(typeof fallbackDir.type, 'function');
+  assert.equal(fallbackDir.type(fallbackDir.props).type, 'svg');
+});
+
+test('presence paint marks remote rows and clears them when the host state disappears', async () => {
+  rows = [fakeRow('w1', { title: true }), fakeRow('w2', { title: true })];
+  let states = [
+    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+    { workspaceId: 'w2', hostId: 'h2', hostName: 'devuser', status: 'offline' },
+  ];
+  const ssh = { workspacePresence: async () => ({ ok: true, value: { states } }) };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+
+  assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
+  assert.equal(rows[0].getAttribute('data-ssh-remote'), '');
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-host'), 'build-box');
+  assert.equal(rows[1].getAttribute('data-ssh-presence'), 'offline');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-host'), 'devuser');
+
+  // The host dropped the remote workspace: the next poll paints it away.
+  rows = [fakeRow('w2', { title: true })];
+  rows[0].setAttribute('data-ssh-presence', 'offline');
+  rows[0].setAttribute('data-ssh-remote', '');
+  rows[0].titleNode.setAttribute('data-ssh-host', 'devuser');
+  states = [{ workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' }];
+  await intervals[intervals.length - 1]();
+  await tick();
+  assert.equal(rows[0].hasAttribute('data-ssh-presence'), false);
+  assert.equal(rows[0].hasAttribute('data-ssh-remote'), false);
+  assert.equal(rows[0].titleNode.hasAttribute('data-ssh-host'), false);
+});
+
+test('rows that render after the plugin loads get an immediate probe', async () => {
+  rows = [];
+  let calls = 0;
+  const ssh = { workspacePresence: async () => { calls += 1; return { ok: true, value: { states: [] } }; } };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  // Nothing to paint yet: the install poll skips when the sidebar has no row.
+  assert.equal(calls, 0);
+
+  rows = [fakeRow('w1', { title: true })];
+  fireMutations();
+  await tick();
+  assert.equal(calls, 1);
+});
+
+test('a workspace row added while the app is open probes without waiting for the next tick', async () => {
+  rows = [fakeRow('w1', { title: true })];
+  let states = [{ workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' }];
+  let calls = 0;
+  let identityCalls = 0;
+  const ssh = {
+    workspacePresence: async () => { calls += 1; return { ok: true, value: { states } }; },
+    workspaceHosts: async () => { identityCalls += 1; return { ok: true, value: { states } }; },
+  };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
+
+  // A remote workspace created later: its row appears, and the row-set change
+  // probes now instead of waiting for the 10s interval. Identity is asked for
+  // too, so the icon/chip do not wait for the reachability round-trip.
+  states = [
+    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+    { workspaceId: 'w2', hostId: 'h2', hostName: 'devuser', status: 'offline' },
+  ];
+  rows = [rows[0], fakeRow('w2', { title: true })];
+  fireMutations();
+  await tick();
+  await tick();
+  assert.equal(calls, 2);
+  assert.equal(identityCalls, 2);
+  assert.equal(rows[1].getAttribute('data-ssh-presence'), 'offline');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-host'), 'devuser');
+});
+
+test('repainting rows that are already known does not probe again', async () => {
+  rows = [fakeRow('w1', { title: true })];
+  let calls = 0;
+  const ssh = { workspacePresence: async () => { calls += 1; return { ok: true, value: { states: [] } }; } };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+  assert.equal(calls, 1);
+
+  fireMutations();
+  await tick();
+  fireMutations();
+  await tick();
+  assert.equal(calls, 1);
+});
+
+test('workspaceHosts paints the remote icon and host chip before presence returns', async () => {
+  rows = [fakeRow('w1', { title: true })];
+  let release = null;
+  const presence = new Promise((resolve) => { release = resolve; });
+  const ssh = {
+    workspaceHosts: async () => ({ ok: true, value: { states: [
+      { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', remotePath: '/srv/app' },
+    ] } }),
+    workspacePresence: () => presence,
+  };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+
+  // Identity lands first: the row is already remote, the dot still waits.
+  assert.equal(rows[0].hasAttribute('data-ssh-remote'), true);
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-host'), 'build-box');
+  assert.equal(rows[0].hasAttribute('data-ssh-presence'), false);
+
+  release({ ok: true, value: { states: [
+    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+  ] } });
+  await tick();
+  assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
+});
+
+test('a failed presence call retries without waiting for the 10s tick', async () => {
+  rows = [fakeRow('w1', { title: true })];
+  let calls = 0;
+  const ssh = {
+    workspacePresence: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('remote not mounted');
+      return { ok: true, value: { states: [
+        { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+      ] } };
+    },
+  };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+  await tick();
+  // The retry fired from the queued timeout, not from the 10s interval.
+  assert.equal(calls, 2);
+  assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
+});
+
+test('a late presence answer does not overwrite a newer snapshot', async () => {
+  rows = [fakeRow('w1', { title: true })];
+  let releaseFirst = null;
+  let calls = 0;
+  const ssh = {
+    workspacePresence: () => {
+      calls += 1;
+      if (calls === 1) return new Promise((resolve) => { releaseFirst = resolve; });
+      return Promise.resolve({ ok: true, value: { states: [
+        { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+        { workspaceId: 'w2', hostId: 'h2', hostName: 'devuser', status: 'offline' },
+      ] } });
+    },
+  };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+
+  // A new workspace arrives while the first poll is still in flight.
+  rows = [rows[0], fakeRow('w2', { title: true })];
+  fireMutations();
+  await tick();
+  await tick();
+  assert.equal(rows[1].getAttribute('data-ssh-presence'), 'offline');
+
+  // The older answer (w1 only) lands last and must be ignored.
+  releaseFirst({ ok: true, value: { states: [
+    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
+  ] } });
+  await tick();
+  assert.equal(rows[1].getAttribute('data-ssh-presence'), 'offline');
+});
+
+// ── optional better-sidebar editor bridge ────────────────────────────────
+// better-sidebar renders its `editor` descriptor body from the registered
+// component on every render (its own bottom workbench and the native `files`
+// page both). The bridge swaps that body for the remote manager while the
+// session is a remote placeholder and delegates to the original otherwise.
+
+/** A minimal ctx that runs the optional-service callback with a trackable effect. */
+function bridgeHarness(service) {
+  const internals = loaded.factory(requireStub).__internals;
+  let disposer = null;
+  const ctx = {
+    inject(deps, fn) {
+      assert.deepEqual(deps, ['betterSidebar']);
+      fn({
+        get: (key) => (key === 'betterSidebar' ? service : undefined),
+        effect(body) { disposer = body(); },
+      });
+    },
+  };
+  internals.installBetterSidebarFilesBridge(ctx, {
+    getSsh: () => ({}),
+    getOfficeKit: () => null,
+    t: (key) => key,
+  });
+  return {
+    internals,
+    dispose() { if (disposer !== null) { const run = disposer; disposer = null; run(); } },
+  };
+}
+
+/** A fake better-sidebar client service with one editor descriptor. */
+function fakeBetterSidebar(component = function OriginalEditor() { return null; }) {
+  const descriptor = { id: 'editor', title: () => '文件', component };
+  const listeners = new Set();
+  return {
+    descriptor,
+    original: component,
+    getTab: (id) => (id === 'editor' ? descriptor : undefined),
+    getTabs: () => [descriptor],
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    notify() { for (const listener of [...listeners]) listener(); },
+    replaceComponent(next) { descriptor.component = next; },
+  };
+}
+
+test('the better-sidebar bridge only treats a remote placeholder cwd as remote', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.equal(internals.rwBetterSidebarRemote({ cwd: '/Users/me/project' }), false);
+  assert.equal(internals.rwBetterSidebarRemote({ cwd: '' }), false);
+  assert.equal(internals.rwBetterSidebarRemote(undefined), false);
+  assert.equal(internals.rwBetterSidebarRemote({ cwd: REMOTE_PLACEHOLDER }), true);
+  assert.equal(internals.rwBetterSidebarRemote({ cwd: REMOTE_PLACEHOLDER + '/src' }), true);
+});
+
+test('the better-sidebar editor body becomes the remote manager for a remote session', () => {
+  const service = fakeBetterSidebar();
+  const harness = bridgeHarness(service);
+  const original = service.original;
+  assert.notEqual(service.descriptor.component, original, 'the descriptor body is wrapped');
+  assert.equal(service.descriptor.component.__dshRemoteFilesBridge, true);
+
+  const localProps = { scope: { sessionId: 's1', cwd: '/Users/me/project' }, visible: true };
+  const local = service.descriptor.component(localProps);
+  assert.equal(local.type, original, 'a local session keeps the original editor body');
+  assert.equal(local.props, localProps);
+
+  const remoteProps = {
+    scope: { sessionId: 's1', cwd: REMOTE_PLACEHOLDER },
+    visible: false,
+    tab: { meta: { __rwOpen: { path: 'notes.md' } }, path: '/srv/app/notes.md', line: 3 },
+  };
+  const remote = service.descriptor.component(remoteProps);
+  assert.equal(typeof remote.type, 'function');
+  assert.equal(remote.type.name, 'RemoteFilesBridgeBody');
+  assert.equal(remote.props, remoteProps);
+  // Render the bridge body: it wraps RemoteFilesView in RemoteTabBoundary and
+  // maps better-sidebar's props onto the panel's props.
+  const rendered = remote.type(remote.props);
+  assert.equal(rendered.children.length, 1);
+  const view = rendered.children[0];
+  assert.equal(view.props.scope.cwd, REMOTE_PLACEHOLDER);
+  assert.equal(view.props.scope.sessionId, 's1');
+  assert.equal(view.props.visible, false);
+  assert.equal(view.props.tab.meta, remoteProps.tab.meta);
+  assert.equal(view.props.tab.path, '/srv/app/notes.md');
+  assert.equal(view.props.tab.line, 3);
+  assert.equal(typeof view.props.getSsh, 'function');
+  assert.equal(typeof view.props.getOfficeKit, 'function');
+  assert.equal(typeof view.props.t, 'function');
+  assert.equal(typeof view.props.openTerminal, 'function');
+  assert.equal(harness.internals.rwBetterSidebarRemote(remote.props.scope), true);
+  harness.dispose();
+});
+
+test('a re-registered better-sidebar editor is wrapped again', () => {
+  const service = fakeBetterSidebar();
+  const harness = bridgeHarness(service);
+  const firstWrapper = service.descriptor.component;
+  const replacement = function ReplacementEditor() { return null; };
+  service.replaceComponent(replacement);
+  service.notify();
+  assert.notEqual(service.descriptor.component, replacement);
+  assert.equal(service.descriptor.component.__dshRemoteFilesBridge, true);
+  assert.notEqual(service.descriptor.component, firstWrapper);
+  const local = service.descriptor.component({ scope: { cwd: '/Users/me/project' } });
+  assert.equal(local.type, replacement);
+  harness.dispose();
+});
+
+test('disposing the bridge restores the current original editor body', () => {
+  const service = fakeBetterSidebar();
+  const harness = bridgeHarness(service);
+  assert.notEqual(service.descriptor.component, service.original);
+  harness.dispose();
+  assert.equal(service.descriptor.component, service.original);
+  assert.equal(service.descriptor.component.__dshRemoteFilesBridge, undefined);
+
+  // A re-registered descriptor is restored to its OWN original, not the first.
+  const second = fakeBetterSidebar(function SecondEditor() { return null; });
+  const secondHarness = bridgeHarness(second);
+  const replacement = function ReplacementEditor() { return null; };
+  second.replaceComponent(replacement);
+  second.notify();
+  secondHarness.dispose();
+  assert.equal(second.descriptor.component, replacement);
+});
+
+test('a frozen better-sidebar descriptor degrades without throwing', () => {
+  const service = fakeBetterSidebar();
+  const original = service.descriptor.component;
+  Object.defineProperty(service.descriptor, 'component', {
+    value: original,
+    writable: false,
+    configurable: true,
+    enumerable: true,
+  });
+  const harness = bridgeHarness(service);
+  assert.equal(service.descriptor.component, original, 'the local body is left untouched');
+  harness.dispose();
+});
+
+test('the bridge installs from apply when the optional service is present', () => {
+  const service = fakeBetterSidebar();
+  const { ctx } = makeCtx(undefined, { betterSidebar: service });
+  loaded.factory(requireStub).apply(ctx);
+  assert.equal(service.descriptor.component.__dshRemoteFilesBridge, true);
+  const remote = service.descriptor.component({ scope: { cwd: REMOTE_PLACEHOLDER } });
+  assert.equal(remote.type.name, 'RemoteFilesBridgeBody');
+});
+
+// ── right-click "Reference in chat" ──────────────────────────────────────
+// The remote file manager's context menu appends an @path file chip to the
+// addressed Session's composer. The host owns chip semantics; these tests pin
+// the mention grammar, the primary addFiles path, and the safe fallback.
+
+test('the @ mention grammar quotes whitespace and rejects unsafe paths', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.equal(internals.rwFileMention('src/main.ts', false), '@src/main.ts');
+  assert.equal(internals.rwFileMention('my dir/a b.ts', false), '@"my dir/a b.ts"');
+  assert.equal(internals.rwFileMention('docs', true), '@docs/');
+  assert.equal(internals.rwFileMention('my docs', true), '@"my docs/"');
+  assert.equal(internals.rwFileMention('', false), null);
+  assert.equal(internals.rwFileMention('a"b.txt', false), null);
+  assert.equal(internals.rwFileMention('a\nb.txt', false), null);
+  // POSIX: a literal backslash is part of the filename, never a separator.
+  assert.equal(internals.rwFileMention('alpha\\beta.txt', false), '@alpha\\beta.txt');
+  assert.equal(internals.rwFileMention('dir/alpha\\beta.txt', false), '@dir/alpha\\beta.txt');
+  assert.equal(internals.rwFileMention('alpha\\beta file.txt', false), '@"alpha\\beta file.txt"');
+});
+
+const REFERENCE_WORKSPACE = REMOTE_PLACEHOLDER;
+const OTHER_WORKSPACE = '/Users/me/.dsh/remote/host-1/L3Nydi9i'; // /srv/b
+const OTHER_HOST = '/Users/me/.dsh/remote/host-2/L3Nydi9hcHA';
+
+/** A fake ctx whose session cwd is a remote placeholder by default. */
+function referenceCtx(input, options = {}) {
+  const sessionCwd = Object.prototype.hasOwnProperty.call(options, 'sessionCwd')
+    ? options.sessionCwd : REFERENCE_WORKSPACE;
+  const actx = options.scope || {};
+  const summary = sessionCwd === undefined ? {} : { cwd: sessionCwd };
+  return {
+    sessions: {
+      scope: () => actx,
+      list: { getSnapshot: () => ({ byId: { s1: summary } }) },
+    },
+    get: () => ({ input: { for: () => input } }),
+  };
+}
+
+test('remote workspace identity comes from the placeholder host and root', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.deepEqual(internals.sshRemoteWorkspaceOf(REFERENCE_WORKSPACE), { hostId: 'host-1', remotePath: '/srv/app' });
+  assert.deepEqual(internals.sshRemoteWorkspaceOf(OTHER_WORKSPACE), { hostId: 'host-1', remotePath: '/srv/b' });
+  assert.deepEqual(internals.sshRemoteWorkspaceOf(REFERENCE_WORKSPACE + '/sub/dir'), { hostId: 'host-1', remotePath: '/srv/app' });
+  assert.equal(internals.sshRemoteWorkspaceOf('/Users/me/project'), null);
+  assert.equal(internals.sshRemoteWorkspaceOf(''), null);
+  assert.equal(internals.sshRemoteWorkspaceOf('/Users/me/.dsh/remote/host-1/not-base64!'), null);
+});
+
+test('referencing a file appends the native reference chip through addFiles', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const calls = [];
+  const input = {
+    addFiles: (chips, ids) => { calls.push({ chips, ids }); return true; },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'src/a b.ts', false), true);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].chips, [{
+    source: 'reference',
+    ref: '@"src/a b.ts"',
+    label: 'a b.ts',
+    appearance: 'file',
+    clipboardText: '@"src/a b.ts"',
+  }]);
+  assert.deepEqual(calls[0].ids, []);
+});
+
+test('referencing a literal-backslash file keeps its real path', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const calls = [];
+  const input = {
+    addFiles: (chips, ids) => { calls.push({ chips, ids }); return true; },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(
+    internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'alpha\\beta.txt', false),
+    true,
+  );
+  assert.deepEqual(calls[0].chips, [{
+    source: 'reference',
+    ref: '@alpha\\beta.txt',
+    label: 'alpha\\beta.txt',
+    appearance: 'file',
+    clipboardText: '@alpha\\beta.txt',
+  }]);
+});
+
+test('unrepresentable file names explain the refusal and insert nothing', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    addFiles: () => { throw new Error('must not insert an unrepresentable reference'); },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+    notify: (level, text) => { notices.push({ level, text }); },
+  };
+  const ctx = referenceCtx(input);
+  for (const rel of ['quote"name.txt', 'line\nbreak.txt', 'tab\tname.txt']) {
+    assert.equal(
+      internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, rel, false),
+      false,
+      rel,
+    );
+  }
+  assert.deepEqual(notices, [
+    { level: 'error', text: 'remoteFiles.referenceUnrepresentable' },
+    { level: 'error', text: 'remoteFiles.referenceUnrepresentable' },
+    { level: 'error', text: 'remoteFiles.referenceUnrepresentable' },
+  ]);
+});
+
+test('referencing a folder appends a folder reference chip', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const calls = [];
+  const input = {
+    addFiles: (chips, ids) => { calls.push({ chips, ids }); return true; },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'docs', true), true);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'my docs', true), true);
+  assert.deepEqual(calls.map((call) => call.chips[0]), [
+    {
+      source: 'reference',
+      ref: '@docs/',
+      label: 'docs/',
+      appearance: 'folder',
+      clipboardText: '@docs/',
+    },
+    {
+      source: 'reference',
+      ref: '@"my docs/"',
+      label: 'my docs/',
+      appearance: 'folder',
+      clipboardText: '@"my docs/"',
+    },
+  ]);
+});
+
+test('the fallback inserts a reference with the host-space convention', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  let snapshot = { draft: 'hello', draftRev: 3, phase: 'plain', occurrences: [] };
+  const emitted = [];
+  const inserted = [];
+  const input = {
+    state: { getSnapshot: () => snapshot },
+    insertReference: (chip, span) => { inserted.push({ chip, span }); return true; },
+    setDraft: () => { throw new Error('chipless fallback must not be needed'); },
+  };
+  const actx = {
+    id: 's1',
+    emit(name, payload) {
+      emitted.push({ name, payload });
+      snapshot = { ...snapshot, draft: snapshot.draft + ' ', draftRev: 4 };
+    },
+  };
+  const ctx = referenceCtx(input, { scope: actx });
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), true);
+  assert.deepEqual(emitted, [{
+    name: 'slash/input-insert-text',
+    payload: { text: ' ', span: { draftRev: 3, start: 5, end: 5 } },
+  }]);
+  assert.equal(inserted.length, 1);
+  assert.deepEqual(inserted[0].span, { draftRev: 4, start: 6, end: 6 });
+  assert.equal(inserted[0].chip.ref, '@a.ts');
+});
+
+test('the fallback inserts directly when the draft already ends in whitespace', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const inserted = [];
+  const input = {
+    state: { getSnapshot: () => ({ draft: 'hello ', draftRev: 2, phase: 'plain', occurrences: [] }) },
+    insertReference: (chip, span) => { inserted.push({ chip, span }); return true; },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), true);
+  assert.deepEqual(inserted[0].span, { draftRev: 2, start: 6, end: 6 });
+});
+
+test('a locked composer refuses the reference without touching the draft', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    addFiles: () => false,
+    state: { getSnapshot: () => ({ draft: 'x', draftRev: 2, phase: 'sending', occurrences: [] }) },
+    notify: (level, text) => { notices.push({ level, text }); },
+    setDraft: () => { throw new Error('locked draft must not be rewritten'); },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  assert.deepEqual(notices, [{ level: 'error', text: 'remoteFiles.referenceBusy' }]);
+});
+
+test('a chipped draft without addFiles refuses instead of flattening chips', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    state: {
+      getSnapshot: () => ({
+        draft: '@x.ts', draftRev: 2, phase: 'plain',
+        occurrences: [{ offset: 0, length: 5 }],
+      }),
+    },
+    notify: (level, text) => { notices.push({ level, text }); },
+    setDraft: () => { throw new Error('chips must never be flattened'); },
+  };
+  const ctx = referenceCtx(input);
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  assert.deepEqual(notices, [{ level: 'error', text: 'remoteFiles.referenceFailed' }]);
+});
+
+test('a local session cannot reference a remote file', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    addFiles: () => { throw new Error('must not insert into a local session'); },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+    notify: (level, text) => { notices.push({ level, text }); },
+  };
+  const ctx = referenceCtx(input, { sessionCwd: '/Users/me/project' });
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  assert.deepEqual(notices, [{ level: 'error', text: 'remoteFiles.referenceOtherWorkspace' }]);
+});
+
+test('a remote session cannot reference another remote workspace', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    addFiles: () => { throw new Error('must not insert a foreign workspace path'); },
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+    notify: (level, text) => { notices.push({ level, text }); },
+  };
+  // Same host, different root.
+  let ctx = referenceCtx(input, { sessionCwd: OTHER_WORKSPACE });
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  // Same root spelling, different host.
+  ctx = referenceCtx(input, { sessionCwd: OTHER_HOST });
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  // A local panel cannot feed a remote session either.
+  ctx = referenceCtx(input, { sessionCwd: REFERENCE_WORKSPACE });
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', '/Users/me/project', 'a.ts', false), false);
+  assert.equal(notices.length, 3);
+  assert.ok(notices.every((notice) => notice.text === 'remoteFiles.referenceOtherWorkspace'));
+});
+
+test('an unknown session workspace or a traversing path refuses', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const notices = [];
+  const input = {
+    addFiles: () => true,
+    state: { getSnapshot: () => ({ draft: '', draftRev: 1, phase: 'plain', occurrences: [] }) },
+    notify: (level, text) => { notices.push({ level, text }); },
+  };
+  const unknown = referenceCtx(input, { sessionCwd: undefined });
+  assert.equal(internals.rwReferenceFileInChat(unknown, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  const ctx = referenceCtx(input);
+  for (const rel of ['/etc/passwd', '../b/a.ts', 'src/../a.ts', 'src//a.ts']) {
+    assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, rel, false), false, rel);
+  }
+  assert.ok(notices.every((notice) => notice.text === 'remoteFiles.referenceOtherWorkspace'));
+});
+
+test('a missing conversation or scope and unsafe paths simply refuse', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const noConversation = {
+    sessions: {
+      scope: () => ({}),
+      list: { getSnapshot: () => ({ byId: { s1: { cwd: REFERENCE_WORKSPACE } } }) },
+    },
+    get: () => undefined,
+  };
+  assert.equal(internals.rwReferenceFileInChat(noConversation, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  const noScope = {
+    sessions: {
+      scope: () => undefined,
+      list: { getSnapshot: () => ({ byId: { s1: { cwd: REFERENCE_WORKSPACE } } }) },
+    },
+    get: () => ({}),
+  };
+  assert.equal(internals.rwReferenceFileInChat(noScope, (key) => key, 's1', REFERENCE_WORKSPACE, 'a.ts', false), false);
+  const ctx = referenceCtx({});
+  assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a"b', false), false);
+});

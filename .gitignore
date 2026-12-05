@@ -1,0 +1,11 @@
+node_modules/
+*.tgz
+.DS_Store
+.DS_Store?
+*.log
+coverage/
+# Session artifacts written by the harness when a session runs in this directory
+dsh-session-session-*/
+
+# pnpm content-addressable store created inside this checkout
+.pnpm-store/

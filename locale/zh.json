@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SSH 远程工作区",
+    "description": "通过 SSH 把远端目录用作 DeepSeek Harness 工作区，在侧栏管理文件、在对话中引用远端文件，并从项目目录打开远程终端。",
+    "detail": "docs/DETAIL.md"
+  }
+}

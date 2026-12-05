@@ -1,0 +1,7 @@
+# dsh-remote-workspace bundle patch: inserts its own host plugin row so
+# `dsh plugin --profile <name> add <path>` activates it as a profile layer.
+- insert:
+    - id: 'dsh-remote-workspace'
+      name: '@xiaobaozi01/dsh-remote-workspace'
+      config:
+        maxConnections: 4

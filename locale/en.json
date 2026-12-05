@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "SSH Remote Workspace",
+    "description": "Use a remote SSH directory as a DeepSeek Harness workspace with sidebar file management, in-context file references, and a remote terminal.",
+    "detail": "docs/DETAIL.en.md"
+  }
+}
