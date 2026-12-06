@@ -11,9 +11,10 @@
 //       over SFTP; local paths delegate to the original implementation unchanged.
 //   subprocess.spawnTerminal
 //     → when the requested cwd is a placeholder, the local PTY runs
-//       `ssh -tt <host> 'cd <remote> && exec bash -l'` instead of a local shell,
-//       so resize/scrollback/input all keep working through the official
-//       terminal implementation.
+//       `ssh -tt <host> '<cd into remote>; exec bash -l (or sh -l)'` instead of
+//       a local shell, so resize/scrollback/input all keep working through the
+//       official terminal implementation. When no local `ssh` exists, terminal.js
+//       opens the same shell over ssh2.
 //
 // Everything is additive: without a remote workspace both services behave
 // exactly as before.
@@ -22,6 +23,7 @@ import path from 'node:path';
 import { posix } from 'node:path';
 import { mapLocalFileToRemote, mapLocalToRemote } from '../workspace/router.js';
 import { cleanupStaleAskpassDirs, createPasswordAskpass } from '../ssh/askpass.js';
+import { createSsh2Terminal, detectSshAvailability, sshTerminalCommand } from '../ssh/terminal.js';
 import { installFileReferences } from './file-references.js';
 
 /**
@@ -146,7 +148,7 @@ export function sshTerminalArgv(host, remoteCwd, jumpHosts = []) {
   // the PTY with "password:" lines.
   if (host.auth && host.auth.type === 'password') args.push('-o', 'NumberOfPasswordPrompts=1');
   args.push(String(host.user) + '@' + String(host.host));
-  args.push('cd -- ' + shellQuote(remoteCwd) + ' && exec bash -l || exec sh -l');
+  args.push(sshTerminalCommand(remoteCwd));
   return argv0().concat(args);
 }
 
@@ -210,7 +212,7 @@ export function installUiBridge(ctx) {
     installRemoteFs(scope.fs, scope.sshPool, scope);
   });
   ctx.inject(['subprocess', 'sshPool'], (scope) => {
-    installTerminal(scope.subprocess, scope.sshPool);
+    installTerminal(scope.subprocess, scope.sshPool, { logger: scope.logger ?? ctx.logger });
   });
   ctx.inject(['fileUploads', 'agents', 'sshPool'], (scope) => {
     installUploads(scope.fileUploads, scope.agents, scope.sshPool);
@@ -553,7 +555,7 @@ export function takeQueuedTerminalCwd(spec, target, now = Date.now()) {
   return candidate;
 }
 
-export function installTerminal(subprocess, pool) {
+export function installTerminal(subprocess, pool, options = {}) {
   if (!subprocess || typeof subprocess.spawnTerminal !== 'function') return subprocess;
   // A plugin reinstall/hot-reload re-runs apply() with a fresh sshPool and a
   // newer wrapper implementation. Remove the previous own-property wrapper so
@@ -564,71 +566,115 @@ export function installTerminal(subprocess, pool) {
     try { delete subprocess.spawnTerminal; } catch { /* non-configurable: keep the working wrapper */ }
     if (typeof subprocess.spawnTerminal !== 'function') return subprocess;
   }
-  const state = { pool };
+  const state = { pool, subprocess, logger: options.logger };
   const original = subprocess.spawnTerminal.bind(subprocess);
   subprocess.spawnTerminal = (spec) => {
-    const currentPool = state.pool;
     const target = remoteTarget(spec?.cwd, spec?.cwd);
     if (target === null) return original(spec);
-    const host = currentPool.getHost(target.hostId);
+    const host = state.pool.getHost(target.hostId);
     // A placeholder workspace whose host was deleted must not silently open a
     // local shell in an empty directory.
     if (!host) throw new Error('SSH host "' + target.hostId + '" is not configured; add it in Settings → SSH Connections');
-    let askpass = null;
-    if (host.auth && host.auth.type === 'password') {
-      if (!host.auth.password) {
-        throw new Error('SSH_PASSWORD_UNAVAILABLE: no stored password for this connection; edit the connection or use a private key/SSH Agent');
-      }
-      askpass = createPasswordAskpass(host.auth.password);
+    if (host.auth && host.auth.type === 'password' && !host.auth.password) {
+      throw new Error('SSH_PASSWORD_UNAVAILABLE: no stored password for this connection; edit the connection or use a private key/SSH Agent');
     }
+    spec?.signal?.throwIfAborted?.();
+    // Consume the one-shot remote subdirectory synchronously, before the async
+    // transport probe, so a concurrent allocation can never steal this target.
     const remoteCwd = takeQueuedTerminalCwd(spec, target) || target.remotePath;
-    const env = {
-      ...(spec.env || {}),
-      ...(askpass ? askpass.env : {}),
-      DSH_SSH_HOST: host.host,
-      DSH_SSH_CWD: remoteCwd,
-    };
-    let spawned;
-    try {
-      const sshArgv = sshTerminalArgv(host, remoteCwd, jumpChain((id) => currentPool.getHost(id), host));
-      // DSH's subprocess provider materializes its own target environment. Put
-      // the askpass variables in front of ssh as an explicit `env` argv as well,
-      // so the credential path cannot be lost by environment scrubbing.
-      const argv = askpass
-        ? ['/usr/bin/env',
-          'SSH_ASKPASS=' + askpass.env.SSH_ASKPASS,
-          'SSH_ASKPASS_REQUIRE=force',
-          'DSH_RW_ASKPASS_FILE=' + askpass.env.DSH_RW_ASKPASS_FILE,
-          ...sshArgv]
-        : sshArgv;
-      spawned = original({
-        ...spec,
-        argv,
-        cwd: os.tmpdir(),
-        env,
-      });
-    } catch (err) {
-      if (askpass) askpass.dispose();
-      throw err;
-    }
-    if (askpass) {
-      const helper = askpass;
-      Promise.resolve(spawned).then((handle) => {
-        const cleanup = () => helper.dispose();
-        if (handle && handle.done && typeof handle.done.then === 'function') {
-          handle.done.then(cleanup, cleanup);
-        } else {
-          // A provider without a done promise still must not leak the secret.
-          const timer = setTimeout(cleanup, 60_000);
-          timer.unref?.();
-        }
-        return handle;
-      }, () => { helper.dispose(); });
-    }
-    return spawned;
+    return spawnRemoteTerminal({ state, original, spec, target, host, remoteCwd });
   };
   Object.defineProperty(subprocess, '__dshSshTerminalBridgeState', { value: state, enumerable: false, configurable: true });
   return subprocess;
+}
+
+/**
+ * Choose the terminal transport through the DSH executable lookup.
+ * A completed lookup miss means the machine running DSH has no OpenSSH client,
+ * so the interactive shell runs over ssh2. A hit — or an unavailable /
+ * inconclusive lookup API (older DSH, unexpected lookup error) — keeps the
+ * existing local `ssh -tt` behaviour rather than silently switching transports.
+ */
+async function spawnRemoteTerminal({ state, original, spec, target, host, remoteCwd }) {
+  // The lookup must use the terminal's own environment: the OpenSSH process is
+  // spawned with `spec.env` layered over the provider base, so a host PATH that
+  // finds ssh must not override a terminal PATH that does not.
+  const availability = await detectSshAvailability(state.subprocess, spec?.env, spec?.signal);
+  spec?.signal?.throwIfAborted?.();
+  if (!availability.available) {
+    try {
+      state.logger?.info?.('[dsh-remote-workspace] local ssh not found ('
+        + String(availability.error?.message ?? 'lookup miss') + '); using the ssh2 terminal fallback for '
+        + String(host.user || '') + '@' + String(host.host || ''));
+    } catch { /* logging is best effort */ }
+    return createSsh2Terminal({
+      pool: state.pool,
+      host,
+      hostId: target.hostId,
+      remoteCwd,
+      cols: spec?.cols,
+      rows: spec?.rows,
+      term: spec?.terminalType,
+      signal: spec?.signal,
+      logger: state.logger,
+    });
+  }
+  return spawnOpenSshTerminal({ state, original, spec, host, remoteCwd });
+}
+
+/** The existing OpenSSH bridge: DSH PTY + a local `ssh -tt` process. */
+function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd }) {
+  let askpass = null;
+  if (host.auth && host.auth.type === 'password') {
+    if (!host.auth.password) {
+      throw new Error('SSH_PASSWORD_UNAVAILABLE: no stored password for this connection; edit the connection or use a private key/SSH Agent');
+    }
+    askpass = createPasswordAskpass(host.auth.password);
+  }
+  const env = {
+    ...(spec.env || {}),
+    ...(askpass ? askpass.env : {}),
+    DSH_SSH_HOST: host.host,
+    DSH_SSH_CWD: remoteCwd,
+  };
+  let spawned;
+  try {
+    const sshArgv = sshTerminalArgv(host, remoteCwd, jumpChain((id) => state.pool.getHost(id), host));
+    // DSH's subprocess provider materializes its own target environment. Put
+    // the askpass variables in front of ssh as an explicit `env` argv as well,
+    // so the credential path cannot be lost by environment scrubbing.
+    const argv = askpass
+      ? ['/usr/bin/env',
+        'SSH_ASKPASS=' + askpass.env.SSH_ASKPASS,
+        'SSH_ASKPASS_REQUIRE=force',
+        'DSH_RW_ASKPASS_FILE=' + askpass.env.DSH_RW_ASKPASS_FILE,
+        ...sshArgv]
+      : sshArgv;
+    spawned = original({
+      ...spec,
+      argv,
+      cwd: os.tmpdir(),
+      env,
+    });
+  } catch (err) {
+    if (askpass) askpass.dispose();
+    throw err;
+  }
+  if (askpass) {
+    const helper = askpass;
+    Promise.resolve(spawned).then((handle) => {
+      const cleanup = () => helper.dispose();
+      if (handle && handle.done && typeof handle.done.then === 'function') {
+        handle.done.then(cleanup, cleanup);
+      } else {
+        // A provider without a done promise still must not leak the secret.
+        const timer = setTimeout(cleanup, 60_000);
+        timer.unref?.();
+      }
+      return handle;
+    }, () => { helper.dispose(); });
+  }
+  return spawned;
 }
 
 

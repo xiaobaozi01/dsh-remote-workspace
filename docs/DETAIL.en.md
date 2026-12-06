@@ -17,7 +17,7 @@ Import a host from `~/.ssh/config` or add it in DSH, then choose a remote direct
 
 ## Requirements and limits
 
-- DSH Desktop `>=0.2.2-rc.5 <0.3.0`, with Node.js 24.9 or newer in the Host runtime. The terminal uses the local OpenSSH client.
+- DSH Desktop `>=0.2.2-rc.5 <0.3.0`, with Node.js 24.9 or newer in the Host runtime. The terminal prefers the local OpenSSH client. When DSH's executable lookup (`subprocess.resolveExecutable('ssh')`) cannot find `ssh`, the plugin falls back to a built-in `ssh2` interactive channel with a remote PTY, reusing the stored host/auth settings and attaching to the same native terminal panel.
 - Linux or macOS on the SSH host. SFTP is recommended. SSH keys are recommended because saved passwords are stored in the local profile in plaintext.
 - Disable `dsh-ssh-toolkit` before enabling this plugin. They register the same Host service and storage domain.
 

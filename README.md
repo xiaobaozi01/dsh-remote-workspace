@@ -71,7 +71,7 @@ Remote-workspace sessions open terminals in DSH's native right Sidebar; there is
 - the header's Terminal button starts one at the workspace root;
 - the file panel's toolbar button or a folder's context menu opens from that directory and reuses the `terminalId` returned by `openRemoteTerminal` (one SSH process per action);
 - the terminal is a native user terminal and accepts input directly; opening from a subdirectory puts `cd -- '<dir>'` into the local `ssh` command at spawn time, not into a post-mount keystroke;
-- the process is still a DSH PTY + local `ssh -tt`; xterm is supplied by DSH's right Sidebar terminal.
+- the process is still a DSH PTY + local `ssh -tt`; xterm is supplied by DSH's right Sidebar terminal. If the machine running DSH has no `ssh` (checked through DSH's executable lookup), the plugin instead opens an interactive ssh2 connection with a remote PTY and attaches it to the same native right-Sidebar terminal.
 
 ## Remote files in the right sidebar
 
@@ -152,7 +152,7 @@ local listing and never see remote files.
 
 - The Files header still shows the local placeholder path; actual I/O uses the remote path.
 - An absolute path outside the remote workspace root (for example remote `/tmp/x`) cannot be told apart from a local path, so it is still handled locally and does not open the remote file. "Open in Finder/default app" also still uses the local path.
-- The terminal is the local `ssh -tt`; jump-host auth follows your system ssh config / agent. Password connections use OpenSSH `SSH_ASKPASS`: the password lives in a 0600 file inside a 0700 temporary directory, is removed when the terminal exits, and never appears in argv or logs; POSIX (macOS/Linux) only for now.
+- The terminal prefers the local `ssh -tt`; jump-host auth follows your system ssh config / agent. Password connections use OpenSSH `SSH_ASKPASS`: the password lives in a 0600 file inside a 0700 temporary directory, is removed when the terminal exits, and never appears in argv or logs; POSIX (macOS/Linux) only for now. When no local `ssh` can be found, the plugin falls back to a built-in `ssh2` interactive channel: it reuses the stored host/auth settings, `ProxyJump`/`ProxyCommand` and known_hosts, and supports typing, `Ctrl+C`, resizing and cleanup; authentication, host-key and network failures are shown with their concrete reason (including the fingerprint). The ssh2 fallback has no interactive host-key prompt — an unknown key is rejected with its fingerprint.
 - Windows is not supported as a remote host.
 - A host password (if you use one) is stored unencrypted in profile storage; prefer keys.
 - Writes are atomic but there is no cross-editor conflict detection.

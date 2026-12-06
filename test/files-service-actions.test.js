@@ -294,7 +294,7 @@ test('openRemoteTerminal hands a /tmp target to the terminal bridge for a / work
   assert.equal(result.cwd, '/tmp');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].env.DSH_SSH_CWD, '/tmp');
-  assert.equal(calls[0].argv.at(-1), "cd -- '/tmp' && exec bash -l || exec sh -l");
+  assert.equal(calls[0].argv.at(-1), "cd -- '/tmp' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
   ctx.dispose?.();
 });
 

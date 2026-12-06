@@ -28,6 +28,8 @@ export class SshPoolService extends Service {
   release(conn) { return this.pool.release(conn); }
   invalidate(hostId) { return this.pool.invalidate(hostId); }
   testConnection(cfg) { return this.pool.testConnection(cfg); }
+  /** Dedicated transport factory for one interactive terminal connection. */
+  sockFor(cfg) { return this.pool.sockFor(cfg); }
 
   /** Attach the opened hosts table (called once the storage domain is ready). */
   setHostsTable(table) {

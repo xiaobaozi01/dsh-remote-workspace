@@ -71,7 +71,7 @@ allowBuilds:
 - header 的「终端」按钮从工作区根目录新建终端；
 - 文件面板工具栏或文件夹右键「在此目录打开终端」从当前目录打开，并复用 `openRemoteTerminal` 返回的 `terminalId`（一次操作只启动一个 SSH 进程）；
 - 终端是 DSH 原生 user terminal，直接在右侧边栏输入；从子目录打开时，本机 `ssh` 命令在创建时就带上 `cd -- '<目录>'`，不依赖挂载后再写入输入；
-- 终端进程仍是 DSH PTY + 本机 `ssh -tt`，xterm 由 DSH 右侧终端自带。
+- 终端进程默认仍是 DSH PTY + 本机 `ssh -tt`，xterm 由 DSH 右侧终端自带；如果运行 DSH 的机器上找不到 `ssh`（通过 DSH 的可执行文件查找接口检查），会自动改用内置 ssh2 建立带远端 PTY 的交互连接，仍然落在同一个右侧原生终端面板。
 
 ## 右侧栏查看远程文件
 
@@ -134,7 +134,7 @@ Cmd/Ctrl+A 全选、Cmd/Ctrl+F 搜索；路径栏可点面包屑定位、后退/
 
 - Files 面板顶部显示的是本地占位目录；实际读写使用远端路径。
 - 会话里提到的**工作区根目录之外**的绝对路径（例如远端 `/tmp/x`）无法与本地路径区分，仍按本机路径处理，不会跳转到远端文件；「在 Finder/默认应用中打开」也仍使用本机路径。
-- 终端依赖本机 `ssh -tt`，跳板机认证沿用系统 ssh 配置 / agent。密码认证的连接会使用 OpenSSH `SSH_ASKPASS`：密码写入 0700 临时目录中的 0600 文件，终端退出即清理，不出现在 argv 或日志中；当前仅支持 macOS/Linux。
+- 终端优先使用本机 `ssh -tt`，跳板机认证沿用系统 ssh 配置 / agent。密码认证的连接会使用 OpenSSH `SSH_ASKPASS`：密码写入 0700 临时目录中的 0600 文件，终端退出即清理，不出现在 argv 或日志中；当前仅支持 macOS/Linux。**本机找不到 `ssh` 时**会回退到内置 `ssh2`：复用同一主机/认证配置、`ProxyJump`/`ProxyCommand` 和 known_hosts，支持键盘输入、`Ctrl+C`、缩放与断线清理；认证、主机密钥和网络错误会直接显示具体原因（含指纹）。ssh2 回退不做交互式主机密钥确认，未知密钥会显示指纹并拒绝连接。
 - 不支持 Windows 作为远端。
 - 口令（若使用）按上游方式保存在 profile 存储中，不加密；推荐密钥认证。
 - 远端写入是原子的，但没有跨编辑器冲突检测。
@@ -148,7 +148,7 @@ index.js              Host 入口：sshPool 服务、hosts 域、工具路由钩
 client.js             Web 入口：设置页（settings.section）+ Typert 客户端
 cordis.patch.yml      profile bundle 行
 src/hosts/            主机记录、校验、~/.ssh/config 导入
-src/ssh/              ssh2 连接池、TOFU、远端 exec/SFTP 文件访问
+src/ssh/              ssh2 连接池、TOFU、远端 exec/SFTP 文件访问、ssh2 交互终端回退
 src/tools/            bash / fs / search 的远端命令构造
 src/remote/           Typert 契约 + Host 服务
 src/workspace/        占位目录与路由

@@ -219,7 +219,7 @@ test('sshTerminalArgv carries port, key and the remote cwd command', () => {
   assert.deepEqual(argv.slice(argv.indexOf('-p'), argv.indexOf('-p') + 2), ['-p', '2222']);
   assert.deepEqual(argv.slice(argv.indexOf('-i'), argv.indexOf('-i') + 2), ['-i', '/keys/id']);
   assert.ok(argv.includes('dev@example.internal'));
-  assert.equal(argv.at(-1), "cd -- '/srv/app dir' && exec bash -l || exec sh -l");
+  assert.equal(argv.at(-1), "cd -- '/srv/app dir' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
 });
 
 test('shellQuote escapes single quotes', () => {
@@ -392,10 +392,10 @@ test('a queued subdirectory becomes the ssh cd at spawn time, exactly once', asy
   queueTerminalCwd({ sessionId: 's1', agentId: 'a1', hostId: 'host-1', remoteRoot: '/srv/app', remotePath: '/srv/app/src' });
   await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: { DSH_SESSION_ID: 'a1' } });
   assert.equal(calls[0].env.DSH_SSH_CWD, '/srv/app/src');
-  assert.equal(calls[0].argv.at(-1), "cd -- '/srv/app/src' && exec bash -l || exec sh -l");
+  assert.equal(calls[0].argv.at(-1), "cd -- '/srv/app/src' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
   // One-shot: a second terminal in the same Session starts at the workspace root.
   await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: { DSH_SESSION_ID: 'a1' } });
-  assert.equal(calls[1].argv.at(-1), "cd -- '/srv/app' && exec bash -l || exec sh -l");
+  assert.equal(calls[1].argv.at(-1), "cd -- '/srv/app' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
 });
 
 test('a queued subdirectory is ignored for another Session or host', async () => {
@@ -417,7 +417,7 @@ test('a queued subdirectory is ignored for another Session or host', async () =>
   installTerminal(subprocess, pool);
   queueTerminalCwd({ sessionId: 's2', agentId: 'a2', hostId: 'host-1', remoteRoot: '/srv/app', remotePath: '/srv/app/src' });
   await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: { DSH_SESSION_ID: 'other' } });
-  assert.equal(calls[0].argv.at(-1), "cd -- '/srv/app' && exec bash -l || exec sh -l");
+  assert.equal(calls[0].argv.at(-1), "cd -- '/srv/app' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
   assert.equal(takeQueuedTerminalCwd({ env: { DSH_SESSION_ID: 'a2' } }, { hostId: 'host-1', remotePath: '/srv/app' }), '/srv/app/src');
   clearTerminalCwd();
 });
@@ -449,7 +449,7 @@ test('a queued target under a filesystem-root workspace starts the ssh command t
   queueTerminalCwd({ sessionId: 's1', agentId: 'a1', hostId: 'host-1', remoteRoot: '/', remotePath: '/tmp' });
   await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: { DSH_SESSION_ID: 'a1' } });
   assert.equal(calls[0].env.DSH_SSH_CWD, '/tmp');
-  assert.equal(calls[0].argv.at(-1), "cd -- '/tmp' && exec bash -l || exec sh -l");
+  assert.equal(calls[0].argv.at(-1), "cd -- '/tmp' || exit 1; if command -v bash >/dev/null 2>&1; then exec bash -l; else exec sh -l; fi");
 });
 
 test('root workspace matching accepts /tmp while a /data workspace still rejects it', () => {

@@ -1164,6 +1164,18 @@ export class SshPool {
     return this._acquire(cfg, new Set());
   }
 
+  /**
+   * Transport factory for one dedicated connection (the interactive terminal):
+   * the same ProxyCommand / ProxyJump semantics as pooled connections, or
+   * undefined for a direct TCP connection. The returned function is what
+   * SshConn expects as its `sock` option.
+   * @param cfg - resolved HostConfig
+   * @returns {Promise<undefined | (() => Promise<import('node:stream').Duplex>)>}
+   */
+  async sockFor(cfg) {
+    return this._sock(cfg, new Set([String(cfg?.id ?? cfg?.host ?? '')]));
+  }
+
   /** Idle connection eligible for eviction (oldest first); never one that is executing. */
   _idleVictim(now) {
     let victim = null;
