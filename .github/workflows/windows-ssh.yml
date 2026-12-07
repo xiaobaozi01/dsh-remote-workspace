@@ -1,0 +1,34 @@
+name: Windows SSH terminal
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conpty:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '>=24.9 <25'
+          package-manager-cache: false
+      - name: Install plugin dependencies
+        run: |
+          npm install --global pnpm@11.24.0
+          pnpm install --frozen-lockfile
+      - name: Verify OpenSSH startup and password login in DSH ConPTY
+        env:
+          DSH_SMOKE_DEPS: ${{ runner.temp }}/dsh-subprocess-smoke
+        run: |
+          npm install --prefix "$env:DSH_SMOKE_DEPS" --no-save --no-audit --no-fund @deepseek-ai/dsh-subprocess-local@0.2.2-rc.5
+          $env:Path = "$env:SystemRoot\System32\OpenSSH;$env:Path"
+          node --test test/terminal-openssh.smoke.mjs test/terminal-askpass.test.js

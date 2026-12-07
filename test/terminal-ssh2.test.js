@@ -20,6 +20,7 @@ process.env.DSH_SSH_REMOTE_ROOT = path.join(os.tmpdir(), 'dsh-terminal-ssh2-plac
 
 after(() => { setSshClientLoader(null); });
 
+const SSH_COMMAND = process.platform === 'win32' ? 'ssh.exe' : 'ssh';
 const HOST_KEY = Buffer.concat([
   Buffer.from([0, 0, 0, 11]),
   Buffer.from('ssh-ed25519'),
@@ -149,11 +150,13 @@ test('detectSshAvailability looks up ssh in the terminal environment', async () 
   };
   const result = await detectSshAvailability(subprocess, env);
   assert.equal(result.available, false);
-  assert.deepEqual(calls, [{ command: 'ssh', lookupEnv: env }]);
+  assert.deepEqual(calls, [{ command: SSH_COMMAND, lookupEnv: env }]);
 });
 
 test('detectSshAvailability only reports missing for a completed lookup miss', async () => {
-  assert.deepEqual(await detectSshAvailability(undefined), { available: true, reason: 'lookup-unavailable' });
+  assert.deepEqual(await detectSshAvailability(undefined), {
+    available: true, path: SSH_COMMAND, reason: 'lookup-unavailable',
+  });
   assert.deepEqual(
     await detectSshAvailability({ async resolveExecutable() { return '/usr/bin/ssh'; } }),
     { available: true, path: '/usr/bin/ssh' },
@@ -164,6 +167,7 @@ test('detectSshAvailability only reports missing for a completed lookup miss', a
   // A lookup that fails for another reason keeps the OpenSSH path.
   const inconclusive = await detectSshAvailability({ async resolveExecutable() { throw new Error('provider exploded'); } });
   assert.equal(inconclusive.available, true);
+  assert.equal(inconclusive.path, SSH_COMMAND);
   assert.equal(inconclusive.reason, 'lookup-failed');
   assert.match(String(inconclusive.error?.message), /provider exploded/);
 });
@@ -210,21 +214,22 @@ test('formatSshTerminalError names the host, fingerprint and failure kind', () =
   assert.match(formatSshTerminalError({ kind: 'channel', error: channel }, hostConfig()), /could not start the remote shell/);
 });
 
-test('installTerminal keeps the local ssh path when the executable lookup finds ssh', async () => {
+test('installTerminal passes the resolved executable path as one argv entry', async () => {
   const root = mapRemoteToLocal('host-1', '/srv/app');
+  const executable = process.platform === 'win32' ? 'C:\\Program Files\\OpenSSH\\ssh.exe' : '/opt/Local Tools/ssh';
   const resolved = [];
   const calls = [];
   const subprocess = {
-    async resolveExecutable(command) { resolved.push(command); return '/usr/bin/ssh'; },
+    async resolveExecutable(command) { resolved.push(command); return executable; },
     async spawnTerminal(spec) { calls.push(spec); return { done: Promise.resolve({ exitCode: 0 }) }; },
   };
   installTerminal(subprocess, {
     getHost: () => hostConfig({ auth: { type: 'key', privateKeyPath: '/tmp/unused-key' } }),
   });
   const handle = await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: { KEEP: '1' } });
-  assert.deepEqual(resolved, ['ssh']);
+  assert.deepEqual(resolved, [SSH_COMMAND]);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].argv[0], 'ssh');
+  assert.deepEqual(calls[0].argv.slice(0, 2), [executable, '-tt']);
   assert.equal(calls[0].env.KEEP, '1');
   assert.equal(handle[SSH2_TERMINAL], undefined);
 });
@@ -297,7 +302,7 @@ test('installTerminal looks up ssh in the terminal env, not the host process env
   });
   assert.equal(fallback[SSH2_TERMINAL], true);
   assert.equal(openSsh.length, 0);
-  assert.deepEqual(lookupEnvs[0], { command: 'ssh', env: { PATH: '/terminal-without-ssh' } });
+  assert.deepEqual(lookupEnvs[0], { command: SSH_COMMAND, env: { PATH: '/terminal-without-ssh' } });
   await waitFor(() => clients.length === 1, 'ssh2 client');
 
   const local = await subprocess.spawnTerminal({
@@ -306,7 +311,7 @@ test('installTerminal looks up ssh in the terminal env, not the host process env
   assert.equal(local[SSH2_TERMINAL], undefined);
   assert.equal(openSsh.length, 1);
   assert.equal(openSsh[0].env.PATH, '/terminal-with-ssh');
-  assert.deepEqual(lookupEnvs[1], { command: 'ssh', env: { PATH: '/terminal-with-ssh' } });
+  assert.deepEqual(lookupEnvs[1], { command: SSH_COMMAND, env: { PATH: '/terminal-with-ssh' } });
   await fallback.terminate();
 });
 

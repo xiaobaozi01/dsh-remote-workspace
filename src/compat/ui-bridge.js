@@ -126,8 +126,8 @@ export function shellQuote(value) {
 }
 
 /** argv for an interactive SSH shell that lands in `remoteCwd`. */
-export function sshTerminalArgv(host, remoteCwd, jumpHosts = []) {
-  const args = ['-tt'];
+export function sshTerminalArgv(host, remoteCwd, jumpHosts = [], executable = 'ssh') {
+  const args = [executable, '-tt'];
   if (Array.isArray(jumpHosts) && jumpHosts.length > 0) {
     args.push('-J', jumpHosts.map((jump) => String(jump.user) + '@' + String(jump.host)
       + (jump.port && jump.port !== 22 ? ':' + jump.port : '')).join(','));
@@ -146,14 +146,13 @@ export function sshTerminalArgv(host, remoteCwd, jumpHosts = []) {
   // Password terminals authenticate through SSH_ASKPASS (see installTerminal).
   // Cap a failed fallback at one prompt so a wrong/absent password cannot flood
   // the PTY with "password:" lines.
-  if (host.auth && host.auth.type === 'password') args.push('-o', 'NumberOfPasswordPrompts=1');
+  if (host.auth && host.auth.type === 'password') {
+    args.push('-o', 'NumberOfPasswordPrompts=1');
+    if (process.platform === 'win32') args.push('-o', 'PreferredAuthentications=password');
+  }
   args.push(String(host.user) + '@' + String(host.host));
   args.push(sshTerminalCommand(remoteCwd));
-  return argv0().concat(args);
-}
-
-function argv0() {
-  return ['ssh'];
+  return args;
 }
 
 /** Pick a free file name in a remote directory (`report.pdf` → `report (1).pdf`). */
@@ -619,17 +618,17 @@ async function spawnRemoteTerminal({ state, original, spec, target, host, remote
       logger: state.logger,
     });
   }
-  return spawnOpenSshTerminal({ state, original, spec, host, remoteCwd });
+  return spawnOpenSshTerminal({ state, original, spec, host, remoteCwd, executable: availability.path });
 }
 
 /** The existing OpenSSH bridge: DSH PTY + a local `ssh -tt` process. */
-function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd }) {
+function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd, executable }) {
   let askpass = null;
   if (host.auth && host.auth.type === 'password') {
     if (!host.auth.password) {
       throw new Error('SSH_PASSWORD_UNAVAILABLE: no stored password for this connection; edit the connection or use a private key/SSH Agent');
     }
-    askpass = createPasswordAskpass(host.auth.password);
+    askpass = createPasswordAskpass(host.auth.password, { user: host.user, host: host.host });
   }
   const env = {
     ...(spec.env || {}),
@@ -639,11 +638,12 @@ function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd }) {
   };
   let spawned;
   try {
-    const sshArgv = sshTerminalArgv(host, remoteCwd, jumpChain((id) => state.pool.getHost(id), host));
-    // DSH's subprocess provider materializes its own target environment. Put
-    // the askpass variables in front of ssh as an explicit `env` argv as well,
-    // so the credential path cannot be lost by environment scrubbing.
-    const argv = askpass
+    const jumpHosts = jumpChain((id) => state.pool.getHost(id), host);
+    // Keep the resolved path as one argv entry. ConPTY cannot expand a bare `ssh` to `ssh.exe`.
+    const sshArgv = sshTerminalArgv(host, remoteCwd, jumpHosts, executable);
+    // Preserve the POSIX env wrapper for providers that scrub the environment.
+    // On Windows DSH materializes the explicit env overrides for ssh.exe.
+    const argv = askpass && process.platform !== 'win32'
       ? ['/usr/bin/env',
         'SSH_ASKPASS=' + askpass.env.SSH_ASKPASS,
         'SSH_ASKPASS_REQUIRE=force',
@@ -661,18 +661,16 @@ function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd }) {
     throw err;
   }
   if (askpass) {
-    const helper = askpass;
+    const cleanup = () => askpass.dispose();
     Promise.resolve(spawned).then((handle) => {
-      const cleanup = () => helper.dispose();
-      if (handle && handle.done && typeof handle.done.then === 'function') {
+      if (handle?.done && typeof handle.done.then === 'function') {
         handle.done.then(cleanup, cleanup);
       } else {
         // A provider without a done promise still must not leak the secret.
         const timer = setTimeout(cleanup, 60_000);
         timer.unref?.();
       }
-      return handle;
-    }, () => { helper.dispose(); });
+    }, cleanup);
   }
   return spawned;
 }

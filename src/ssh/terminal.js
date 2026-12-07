@@ -36,6 +36,7 @@ const MIN_COLS = 2;
 const MAX_COLS = 500;
 const MIN_ROWS = 1;
 const MAX_ROWS = 200;
+const SSH_COMMAND = process.platform === 'win32' ? 'ssh.exe' : 'ssh';
 
 // ssh2 reports authentication failures as "All configured authentication
 // methods failed"; OpenSSH-style messages also appear for some servers.
@@ -71,13 +72,13 @@ export function isMissingExecutableError(error) {
 }
 
 /**
- * Ask the DSH subprocess provider whether the terminal can find `ssh`.
+ * Resolve the local OpenSSH executable through the DSH subprocess provider.
  * The lookup uses the terminal's own explicit environment (`spec.env`), so it
  * agrees with the environment the OpenSSH process would actually be spawned
  * in: a host PATH containing `ssh` must not win over a terminal PATH without
  * it. Only a completed lookup with no executable triggers the ssh2 fallback; a
  * lookup API that is missing (older DSH) or fails for an unrelated reason keeps
- * the existing OpenSSH path.
+ * the OpenSSH path using the platform's executable name.
  * @param subprocess - DSH subprocess service
  * @param env - the terminal spawn's explicit environment (its PATH is authoritative)
  * @param signal - allocation cancellation
@@ -85,18 +86,18 @@ export function isMissingExecutableError(error) {
  */
 export async function detectSshAvailability(subprocess, env, signal) {
   if (!subprocess || typeof subprocess.resolveExecutable !== 'function') {
-    return { available: true, reason: 'lookup-unavailable' };
+    return { available: true, path: SSH_COMMAND, reason: 'lookup-unavailable' };
   }
   try {
     signal?.throwIfAborted?.();
-    const resolved = await subprocess.resolveExecutable('ssh', env, signal);
+    const resolved = await subprocess.resolveExecutable(SSH_COMMAND, env, signal);
     signal?.throwIfAborted?.();
-    return { available: true, path: String(resolved || 'ssh') };
+    return { available: true, path: String(resolved || SSH_COMMAND) };
   } catch (error) {
     // An aborted lookup is the caller's cancellation, not a missing client.
     signal?.throwIfAborted?.();
     if (isMissingExecutableError(error)) return { available: false, error };
-    return { available: true, reason: 'lookup-failed', error };
+    return { available: true, path: SSH_COMMAND, reason: 'lookup-failed', error };
   }
 }
 
