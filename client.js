@@ -1958,7 +1958,7 @@ window.__ModuleLoader__.load({
         remoteDescriptor('probeRemoteCapabilities', ['hostId', 'refresh'], 'RemoteCapabilitiesResult'),
         remoteDescriptor('resolveRemoteHome', ['hostId'], 'ResolveRemoteHomeResult'),
         remoteDescriptor('createPlaceholder', ['hostId', 'remotePath'], 'CreatePlaceholderResult'),
-        remoteDescriptor('trustHostKey', ['hostId', 'rawKeyBase64', 'fingerprint'], 'TrustHostKeyResult'),
+        remoteDescriptor('trustHostKey', ['hostId', 'rawKeyBase64', 'fingerprint', 'trustPrompt'], 'TrustHostKeyResult'),
         remoteDescriptor('scanSshConfig', [], 'ScanSshConfigResult'),
         remoteDescriptor('workspacePresence', [], 'WorkspacePresenceResult'),
         remoteDescriptor('workspaceHosts', [], 'WorkspaceHostsResult'),
@@ -2516,17 +2516,18 @@ window.__ModuleLoader__.load({
           var response = await ssh.testConnection({ cfg: host });
           if (seq !== testingSeq) return;
           var result = response && response.ok ? response.value : null;
-          if (result && result.stage === HOST_KEY_UNKNOWN_STAGE) {
+          if (result && result.stage === HOST_KEY_UNKNOWN_STAGE && result.trustPrompt) {
             // TOFU: first connection reports an unknown host key; show the trust
             // dialog, then automatically retry the original "test connection".
             set({ testing: null, testDialog: null });
             openHostKeyTrust({
-              hostId: id,
+              hostId: result.hostId,
               host: result.host,
               port: result.port,
               keyType: result.keyType,
               fingerprint: result.fingerprint,
               rawKeyBase64: result.rawKeyBase64,
+              trustPrompt: result.trustPrompt,
               retry: function () { testConnection(id); }
             });
             return;
@@ -2591,6 +2592,7 @@ window.__ModuleLoader__.load({
           keyType: info.keyType,
           fingerprint: info.fingerprint,
           rawKeyBase64: info.rawKeyBase64,
+          trustPrompt: info.trustPrompt,
           retry: info.retry,
           trusting: false,
           error: null,
@@ -2604,7 +2606,7 @@ window.__ModuleLoader__.load({
         try {
           var ssh = getSsh();
           if (!ssh) { set({ trustHostKey: Object.assign({}, info, { trusting: false, error: remoteError() }) }); return; }
-          var response = await ssh.trustHostKey(info.hostId, info.rawKeyBase64, info.fingerprint);
+          var response = await ssh.trustHostKey(info.hostId, info.rawKeyBase64, info.fingerprint, info.trustPrompt || null);
           if (!response || !response.ok) {
             var errMsg = response && response.error && response.error.message ? String(response.error.message) : 'trustHostKey failed';
             set({ trustHostKey: Object.assign({}, info, { trusting: false, error: errMsg }) });
@@ -2649,17 +2651,18 @@ window.__ModuleLoader__.load({
           var response = await ssh.testConnection({ cfg: cfg });
           if (seq !== testingSeq) return;
           var result = response && response.ok ? response.value : null;
-          if (result && result.stage === HOST_KEY_UNKNOWN_STAGE) {
+          if (result && result.stage === HOST_KEY_UNKNOWN_STAGE && result.trustPrompt) {
             // TOFU: first pre-save test hits unknown; show the trust dialog and
             // retry (testConnectionForm re-reads the form values on retry).
             set({ formTesting: false, testDialog: null });
             openHostKeyTrust({
-              hostId: id + '',
+              hostId: result.hostId,
               host: result.host,
               port: result.port,
               keyType: result.keyType,
               fingerprint: result.fingerprint,
               rawKeyBase64: result.rawKeyBase64,
+              trustPrompt: result.trustPrompt,
               retry: function () { testConnectionForm(); }
             });
             return;
@@ -11427,7 +11430,7 @@ window.__ModuleLoader__.load({
       function trustAndRetry() {
         if (!trustInfo) return;
         setTrustInfo(Object.assign({}, trustInfo, { trusting: true, error: null }));
-        call('trustHostKey', trustInfo.hostId, trustInfo.rawKeyBase64, trustInfo.fingerprint).then(function (response) {
+        call('trustHostKey', trustInfo.hostId, trustInfo.rawKeyBase64, trustInfo.fingerprint, null).then(function (response) {
           if (!response || !response.ok) {
             setTrustInfo(Object.assign({}, trustInfo, { trusting: false, error: messageOfRemote(response, t('placeholderFailed')) }));
             return;

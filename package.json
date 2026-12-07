@@ -1,6 +1,6 @@
 {
   "name": "@xiaobaozi01/dsh-remote-workspace",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Use a remote SSH directory as a DeepSeek Harness workspace with sidebar file management, in-context file references, and a remote terminal.",
   "repository": {
     "type": "git",

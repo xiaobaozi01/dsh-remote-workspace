@@ -13,10 +13,11 @@
 // blank; listHosts redacts before the value leaves the process.
 import { Service } from '@deepseek-ai/cordis';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { isAbsolute, posix, resolve } from 'node:path';
+import { dirname, isAbsolute, posix, resolve } from 'node:path';
 import { bindTypertRemote } from '@deepseek-ai/dsh-typert-protocol';
 import { SshError, HOST_KEY_UNKNOWN_STAGE, shellQuoteSingle, sshKeyFingerprint, sshKeyTypeFromBlob, appendKnownHost, defaultKnownHostsPath } from '../ssh/pool.js';
 import { createPlaceholderDir, hostDisplayName, placeholderDisplayName, placeholderWorkspaceTitle } from '../workspace/placeholder.js';
@@ -282,6 +283,8 @@ export class SshRemoteService extends Service {
     this.typertRemote = bindTypertRemote(this, REMOTE_SERVICE);
     this.sshPool = sshPool;
     this.resolveStored = () => undefined;
+    this.testHostKeyPrompts = new Map();
+    this.trustWriteTail = Promise.resolve();
     this.hostsTable = null; // opened dsh-ssh-hosts `hosts` table — set inside ctx.inject
     this.foldersTable = null; // opened dsh-ssh-hosts `folders` table — set inside ctx.inject
     // workspaceRegistry resolved lazily (defaults to Cordis ctx.get; a test can inject a stub).
@@ -490,7 +493,7 @@ export class SshRemoteService extends Service {
    * gaps are filled from the stored (unredacted) settings value when present.
    * @returns { ok: true, banner? } | { ok: false, error }  (SshPool.testConnection)
    */
-  testConnection(request) {
+  async testConnection(request) {
     const req = request && typeof request === 'object' ? request : {};
     const cfg = req.cfg && typeof req.cfg === 'object' ? req.cfg : {};
     let stored;
@@ -499,7 +502,26 @@ export class SshRemoteService extends Service {
     } catch {
       stored = undefined;
     }
-    return this.sshPool.testConnection(mergeTestConfig(cfg, stored));
+    const effective = mergeTestConfig(cfg, stored);
+    const result = await this.sshPool.testConnection(effective);
+    if (result?.stage !== HOST_KEY_UNKNOWN_STAGE) return result;
+
+    // The rejected endpoint can be the draft itself or a saved jump host.
+    // Keep its address and trust file on the service so the confirmation
+    // cannot substitute a different endpoint or file.
+    const direct = result.hostId === (effective.id ?? '');
+    const tested = direct ? effective : this.resolveStored(result.hostId);
+    if (!tested || tested.host !== result.host || (tested.port ?? 22) !== result.port) return result;
+    const path = (direct ? stored?.knownHostsPath : tested.knownHostsPath) || defaultKnownHostsPath();
+    if ((tested.knownHostsPath || defaultKnownHostsPath()) !== path) return result;
+    const trustPrompt = randomUUID();
+    const prompts = this.testHostKeyPrompts;
+    if (prompts.size >= 128) prompts.delete(prompts.keys().next().value);
+    prompts.set(trustPrompt, {
+      hostId: result.hostId, host: result.host, port: result.port,
+      knownHostsPath: path, fingerprint: result.fingerprint, rawKeyBase64: result.rawKeyBase64,
+    });
+    return { ...result, trustPrompt };
   }
 
   /**
@@ -1468,7 +1490,7 @@ export class SshRemoteService extends Service {
   /**
    * Save trust for a host key the user confirmed (TOFU trust-save): append it to
    * known_hosts. Inputs (passed back verbatim from what the frontend captured on
-   * failure) are hostId + rawKeyBase64 + fingerprint.
+   * failure) are hostId + rawKeyBase64 + fingerprint, plus a prompt ID for a test.
    * TOCTOU guard: the key appended must be the exact one the user saw in the dialog —
    * the host never re-handshakes to fetch the key; before writing, the raw key's
    * fingerprint is checked against the confirmed fingerprint, and a mismatch is rejected.
@@ -1476,9 +1498,14 @@ export class SshRemoteService extends Service {
    * appendKnownHost makes it idempotent (no duplicate when host+keytype+key exists).
    * @returns { ok: true, path, appended, keyType }
    */
-  async trustHostKey(hostId, rawKeyBase64, fingerprint) {
+  async trustHostKey(hostId, rawKeyBase64, fingerprint, trustPrompt) {
     const id = hostId != null ? String(hostId) : '';
-    const cfg = this.resolveStored(id);
+    const prompt = trustPrompt != null ? this.testHostKeyPrompts.get(trustPrompt) : undefined;
+    if (trustPrompt != null && (!prompt || prompt.hostId !== id || prompt.fingerprint !== fingerprint
+      || prompt.rawKeyBase64 !== rawKeyBase64)) {
+      throw new Error('trustHostKey: test confirmation does not match; test the connection again');
+    }
+    const cfg = prompt ?? this.resolveStored(id);
     if (!cfg || typeof cfg !== 'object') {
       throw new Error('trustHostKey: remote host "' + id + '" is not configured in dsh-ssh-hosts');
     }
@@ -1494,9 +1521,21 @@ export class SshRemoteService extends Service {
     if (typeof fingerprint === 'string' && fingerprint !== '' && computed !== fingerprint) {
       throw new Error('trustHostKey: fingerprint does not match the confirmed key (refuse to write)');
     }
-    const keyType = sshKeyTypeFromBlob(key) || 'ssh-unknown';
+    const keyType = sshKeyTypeFromBlob(key);
+    if (!/^[a-z0-9@._+-]+$/i.test(keyType) || typeof cfg.host !== 'string'
+      || !cfg.host || /[\s\u0000-\u001f\u007f,*?!|#@]/.test(cfg.host)) {
+      throw new Error('trustHostKey: invalid host or key type');
+    }
     const path = cfg.knownHostsPath || defaultKnownHostsPath();
-    const res = await appendKnownHost(path, cfg.host, cfg.port ?? 22, keyType, rawKeyBase64, { hostId: id });
+    const write = this.trustWriteTail.then(async () => {
+      if (path === defaultKnownHostsPath()) await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+      return appendKnownHost(path, cfg.host, cfg.port ?? 22, keyType, key.toString('base64'), {
+        hostId: id, rejectMismatch: !!prompt,
+      });
+    });
+    this.trustWriteTail = write.catch(() => {});
+    const res = await write;
+    if (prompt) this.testHostKeyPrompts.delete(trustPrompt);
     return { ok: true, path, appended: res.appended, keyType };
   }
 

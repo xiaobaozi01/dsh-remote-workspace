@@ -110,8 +110,7 @@ test('CRUD wire args: listHosts has none; saveHost/deleteHost carry id (+patch) 
   assertWires(STAT_REMOTE_ENDPOINT, ['hostId', 'path']);
   assertWires(RESOLVE_REMOTE_HOME_ENDPOINT, ['hostId']);
   assertWires(CREATE_PLACEHOLDER_ENDPOINT, ['hostId', 'remotePath']);
-  // trustHostKey positions hostId, rawKeyBase64, fingerprint (raw key the user confirmed).
-  assertWires(TRUST_HOST_KEY_ENDPOINT, ['hostId', 'rawKeyBase64', 'fingerprint']);
+  assertWires(TRUST_HOST_KEY_ENDPOINT, ['hostId', 'rawKeyBase64', 'fingerprint', 'trustPrompt']);
   // scanSshConfig takes no wire arguments (read-only local discovery).
   assertWires(SCAN_SSH_CONFIG_ENDPOINT, []);
   // workspacePresence takes no wire arguments; the host owns the mapping.

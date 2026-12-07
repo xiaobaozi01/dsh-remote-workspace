@@ -499,9 +499,15 @@ test('password hosts get askpass env and one password attempt', async () => {
   assert.equal(calls[0].env.SSH_ASKPASS_REQUIRE, 'force');
   assert.ok(calls[0].env.SSH_ASKPASS);
   assert.ok(calls[0].env.DSH_RW_ASKPASS_FILE);
-  assert.equal(calls[0].argv[0], '/usr/bin/env');
-  assert.ok(calls[0].argv.some((arg) => arg.startsWith('SSH_ASKPASS=')));
-  assert.ok(calls[0].argv.includes('SSH_ASKPASS_REQUIRE=force'));
+  if (process.platform === 'win32') {
+    assert.equal(calls[0].argv[0], 'ssh.exe');
+    assert.ok(calls[0].argv.includes('PreferredAuthentications=password'));
+    assert.equal(calls[0].env.DSH_RW_ASKPASS_PROMPT, "root@10.0.0.1's password: ");
+  } else {
+    assert.equal(calls[0].argv[0], '/usr/bin/env');
+    assert.ok(calls[0].argv.some((arg) => arg.startsWith('SSH_ASKPASS=')));
+    assert.ok(calls[0].argv.includes('SSH_ASKPASS_REQUIRE=force'));
+  }
   assert.ok(calls[0].argv.includes('-o'));
   assert.ok(calls[0].argv.includes('NumberOfPasswordPrompts=1'));
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -536,6 +542,6 @@ test('key hosts never receive askpass environment', async () => {
   await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24, env: {} });
   assert.equal(calls[0].env.SSH_ASKPASS, undefined);
   assert.equal(calls[0].env.SSH_ASKPASS_REQUIRE, undefined);
-  assert.equal(calls[0].argv[0], 'ssh');
+  assert.equal(calls[0].argv[0], process.platform === 'win32' ? 'ssh.exe' : 'ssh');
   assert.equal(calls[0].argv.includes('NumberOfPasswordPrompts=1'), false);
 });

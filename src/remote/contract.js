@@ -284,11 +284,10 @@ function createPlaceholderDescriptor(client) {
   return descriptor(client, CREATE_PLACEHOLDER_METHOD, ['hostId', 'remotePath'], 'CreatePlaceholderResult');
 }
 
-// trustHostKey(hostId, rawKeyBase64, fingerprint): rawKeyBase64 is the base64 of the
-// key the user confirmed in the dialog; fingerprint is the SHA256 fingerprint shown
-// there (validated by the host before writing).
+// trustPrompt binds a test confirmation to the endpoint the host probed.
+// Saved-host browsing passes null and uses the stored HostConfig.
 function trustHostKeyDescriptor(client) {
-  return descriptor(client, TRUST_HOST_KEY_METHOD, ['hostId', 'rawKeyBase64', 'fingerprint'], 'TrustHostKeyResult');
+  return descriptor(client, TRUST_HOST_KEY_METHOD, ['hostId', 'rawKeyBase64', 'fingerprint', 'trustPrompt'], 'TrustHostKeyResult');
 }
 
 // scanSshConfig(): read-only discovery of hosts in ~/.ssh/config (+ config.d/Include).
