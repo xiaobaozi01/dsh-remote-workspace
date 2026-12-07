@@ -2,47 +2,42 @@
 
 [中文](./README.zh.md) · [English](./README.md)
 
-**在本机打开 DSH，直接在服务器上的项目目录里工作。**
+**在本机的 DeepSeek Harness Desktop 中打开服务器上的项目目录。** 你和智能体可以在同一个远端目录里工作。本地会话仍使用本机文件。
 
-从 `~/.ssh/config` 导入已有连接，或在 DSH 里添加一台 SSH 主机。新建会话时选中远端项目目录，随后你和 Agent 就可以在同一个远端工作区里查看文件、修改代码、搜索日志和运行命令。模型配置和会话历史保存在本机。
-
-- **在右侧栏操作远端文件。** 浏览目录树，按文件名或内容搜索，直接编辑文本，预览 Markdown、图片、PDF 和 CSV 表格。DSH 的 Office 转换引擎可用时，还能预览 Word、Excel 和 PowerPoint 文件。拖拽上传文件或文件夹，在传输面板查看进度、暂停或继续。
-- **在项目目录打开终端。** 从会话标题栏打开工作区根目录，或在文件树中右键子目录，在那里启动交互式 SSH 终端。Agent 的文件读写、搜索、Shell 命令和后台任务也在远端执行。
-- **把远端文件带进对话。** 在输入框键入 `@`，搜索当前远端工作区的文件，也可以右键文件或目录直接插入引用。比如打开远端日志后，引用 `@logs/app.log` 让 Agent 接着排查。
-- **在 DSH 里管理 SSH 连接。** 用文件夹整理主机，测试连接，首次连接时确认主机指纹。切回本地会话后，右侧栏恢复为本地文件页。启用 Better Sidebar 时，它的底部工作台也可以浏览远端文件。
-
-本插件是 [Deepseek-harness-SSH-toolkit](https://github.com/MaiwulanjiangMaiming/Deepseek-harness-SSH-toolkit)
-v1.4.6 的衍生作品（MIT），保留了原项目的许可证与署名；相对上游的改动见
-[UPSTREAM.md](./UPSTREAM.md)。
+- **管理 SSH 连接。** 添加主机或从 `~/.ssh/config` 导入现有连接，按文件夹整理并测试连接。
+- **管理远端文件。** 在右侧栏按名称或内容搜索，编辑文本、预览文件、修改权限，以及上传或下载文件和文件夹。
+- **在远端目录打开终端。** 从工作区根目录启动终端，或右键文件夹打开该目录的终端。远程会话中，智能体的文件操作、搜索、Shell 命令和后台任务也在远端运行。
+- **在对话中引用文件。** 输入 `@` 查找当前工作区的文件，或右键文件或文件夹，选择「在对话中引用」。
 
 ## 环境要求
 
-| | |
-|---|---|
-| DSH | Desktop 0.2.2-rc.5 及以上（`<0.3.0`）；Host 运行时 Node.js ≥ 24.9 |
-| 远端 | Linux 或 macOS，sshd 开启，支持密钥或口令认证。建议启用 SFTP |
-| 本机 | 终端优先使用系统 `ssh` 客户端，找不到时回退到内置 `ssh2`。 |
+- **本机**：使用 DSH Desktop `0.2.2-rc.5` 及以上、低于 `0.3.0` 的版本。macOS 和 Windows 均可作为本机，Desktop 自带运行时。
+- **远端**：运行 SSH 服务的 Linux 或 macOS。建议启用 SFTP，用于文件管理和传输。
 
-## 安装
+## 从 npm 安装
 
-先在 DSH 里确认版本：**设置 → 关于**。然后任选一种方式：
+如果已启用 `dsh-ssh-toolkit`，请先停用它，再启用 SSH 远程工作区。
 
-- **本地目录**：**设置 → 插件 → 添加插件**，选择本仓库目录。
-- **`.tgz`**：先 `pnpm pack` 生成 tarball，再用同一个入口选择文件。
-- **命令行**（使用 DSH 自带的 CLI，不要用 PATH 上可能过期的 `dsh`）：
+**在 DSH Desktop 里安装**：打开左侧「插件 → 添加插件」，输入 `@xiaobaozi01/dsh-remote-workspace` 并安装。安装完成后，点击「立即启用」。
 
-  ```bash
-  dsh plugin --profile desktop add /绝对路径/dsh-remote-workspace
-  ```
+**通过命令行安装**：先启动一次 DSH Desktop 初始化配置，再完全退出。使用 Desktop 自带的 CLI 运行以下命令，完成后重新打开 DSH。
 
-安装后完全退出并重启 DSH。完整包名为 `@xiaobaozi01/dsh-remote-workspace`。
+```sh
+dsh plugin --profile desktop add @xiaobaozi01/dsh-remote-workspace
+```
 
-如果已经安装过 `0.10.80` 开发版，请显式选择 `pnpm pack` 生成的 `.tgz`。若 DSH 仍保留原版本，从当前 profile 移除已安装的插件包，再添加 `.tgz` 并重启。确认插件详情页的版本与 `package.json` 一致。
+可以在「插件」页查看已安装的版本和启用状态。启用后，左侧栏会出现「SSH 连接」。
 
-启用本插件前请先停用 `dsh-ssh-toolkit`，两者会注册相同的 Host 服务和存储 domain。建议使用 SSH 密钥，因为保存的主机口令以明文存放在本地 profile 中。
+### 从本地目录或安装包安装
 
-若安装日志出现 `ERR_PNPM_IGNORED_BUILDS`（`ssh2` / `cpu-features`），在 profile 的
-`pnpm-workspace.yaml` 里补上：
+在「插件 → 添加插件」中输入本地仓库的绝对路径。要用安装包，在仓库根目录运行 `pnpm pack`，然后在插件管理器的本地安装包选择器中选中生成的 `.tgz` 文件。
+
+<details>
+<summary>安装时出现 <code>ERR_PNPM_IGNORED_BUILDS</code></summary>
+
+编辑 Desktop 配置中的 `pnpm-workspace.yaml`。macOS 默认路径为 `~/.dsh/profiles/desktop/pnpm-workspace.yaml`，Windows 默认路径为 `%USERPROFILE%\.dsh\profiles\desktop\pnpm-workspace.yaml`。如果设置了 `DSH_HOME`，请在其下的 `profiles/desktop` 中查找。
+
+如果日志列出了 `ssh2` 或 `cpu-features`，在 `allowBuilds` 下把对应条目设为 `false`。如果没有这个区块，请先添加。已有条目带版本号时，保留键名，只修改它的值。下面是日志同时列出两个包时的示例：
 
 ```yaml
 allowBuilds:
@@ -50,123 +45,49 @@ allowBuilds:
   cpu-features: false
 ```
 
-再重试安装。`ssh2` 不依赖这些可选的原生加速模块。
+保留其他条目，然后重试安装。插件可以在跳过这些可选原生构建步骤的情况下运行。
 
-## 使用
+</details>
 
-1. 点击左侧栏的 **SSH 连接** 图标：添加主机（地址、端口、用户、私钥），点 **测试连接**。
-   主机按文件夹树组织：右键空白处或文件夹可新建文件夹/连接，右键节点可重命名、移动到其他文件夹、删除。
-   首次连接会显示主机指纹，确认后写入 `known_hosts`。
-2. 新建会话 → 选择主机 → 浏览远端目录 → 选为工作区。
-3. 该会话里的 `bash`、`read`、`write`、`edit`、`read_image`、`glob`、`grep` 都在远端执行；
-   右侧 Files 面板通过 SFTP 浏览远端，Terminal 打开远端 shell。
-4. `run_in_background` 与 `job_*` 同样在远端运行。
+## 快速开始
 
-也可以在设置页扫描 `~/.ssh/config`、`config.d/*` 和 `Include` 批量导入已有主机。
+1. 打开左侧「SSH 连接」，添加或导入主机，点击「测试连接」。首次连接时，核对服务器的主机指纹再确认信任。
+2. 新建会话，选择 SSH 主机，再选择远端目录作为工作区。
+3. 从右侧栏的「+」菜单打开「工作区文件」，或点击会话标题栏的「终端」。想让智能体查看日志时，输入 `@logs/app.log` 并选中该文件。
 
-## 远程工作台（右侧边栏终端）
+启用 Better Sidebar 时，右侧入口显示为「文件」。它的底部工作台也可以浏览远程工作区。
 
-远程工作区会话在 DSH 原生右侧边栏打开终端，不再挂载底部 Dock：
+![DSH 中的远端文件树与 Markdown 预览](./docs/screenshots/01-remote-files-and-preview.png)
 
-- header 的「终端」按钮从工作区根目录新建终端；
-- 文件面板工具栏或文件夹右键「在此目录打开终端」从当前目录打开，并复用 `openRemoteTerminal` 返回的 `terminalId`（一次操作只启动一个 SSH 进程）；
-- 终端是 DSH 原生 user terminal，直接在右侧边栏输入；从子目录打开时，本机 `ssh` 命令在创建时就带上 `cd -- '<目录>'`，不依赖挂载后再写入输入；
-- 终端进程默认仍是 DSH PTY + 本机 `ssh -tt`，xterm 由 DSH 右侧终端自带；如果运行 DSH 的机器上找不到 `ssh`（通过 DSH 的可执行文件查找接口检查），会自动改用内置 ssh2 建立带远端 PTY 的交互连接，仍然落在同一个右侧原生终端面板。
+<details>
+<summary>更多截图</summary>
 
-## 右侧栏查看远程文件
+![在对话输入框中用 @ 选择远端日志文件](./docs/screenshots/02-remote-file-reference.png)
 
-**远程会话里，右侧栏「+」菜单里的文件页由本插件接管**为远端文件管理器（不需要 better-sidebar 或任何第三方 UI 宿主）：
-懒加载目录树浏览当前会话远端工作区的文件。菜单条目的标题/描述/图标/排序都直接复用被替换页面自己的定义，
-各语言逐字一致，看不出差异：
+![在远端子目录中打开终端并运行 pwd](./docs/screenshots/03-remote-directory-terminal.png)
 
-- 没装或未启用 better-sidebar 时，接管 DSH 的「工作区文件」页；
-- 启用 better-sidebar 时（它也占用同一页面类型），远程会话期间临时隐藏它那一行，并用**同样文案/图标的「文件」条目**指向我们的远端页；
-  切回本地会话立即恢复它原来的「文件」本地页；
-- 装了 better-sidebar 时，它自绘的**底部工作台**（展开底部面板后的「文件」卡片、`+` 菜单）和原生右侧栏的「文件」页体也一并桥接：
-  只要当前会话是远程工作区，这些入口都渲染本插件的远端文件管理器，而不是它自己的本机文件树；
-- **任何情况下都不新增单独的「远程文件」入口**，菜单里始终只有一个文件入口。
-- 该桥接是可选的：未安装或停用 better-sidebar 时完全不生效，也不构成运行时依赖；本地会话仍走它原本的本地文件页。
+</details>
 
-默认紧凑单行显示名称、大小和修改时间，
-悬停显示完整 `ls -l` 信息卡（权限、所有者、组、链接数、大小、修改时间、路径，可复制）；
-顶部的「详细」开关可切换成两行权限/所有者视图并记住选择；符号链接显示目标。
-搜索行按文件名在整个远端工作区搜索（大小写不敏感、最多 200 条，跳过 VCS 目录）；
-点击「名称/大小/修改」列头排序，再次点击反向，排序选择会记住。
-支持把文件拖进文件区或文件夹行上传（流式 SFTP，不占内存，几十 GB 也可，带进度/速度/暂停/继续/取消）；
-文件行悬停出现下载按钮，大文件通过 File System Access API 流式写盘，显示进度并支持暂停/继续；
-失败会显示可操作的原因（断网/权限/磁盘/超时等）并提供重试；传输面板可清空完成/失败记录。
-右键文件/目录可查看详情、重命名、修改完整 rwx 权限/所有者/组，以及压缩/解压
-（tar.gz、tar、zip；解压会拒绝 ../、绝对路径等危险条目）。
-右键文件或文件夹还有「在对话中引用」：把 `@相对路径` 作为原生引用 chip 加入当前会话的输入框，保留已有草稿与 chip；文件夹生成 `@目录/`（含空格为 `@"my docs/"`）的 folder chip。引用仅限当前会话自己的工作区。文件名里的**字面反斜杠**原样保留（远端 POSIX 下它不是路径分隔符，`alpha\beta.txt` 不会被改成 `alpha/beta.txt`）；名称含双引号或实际换行时宿主 `@` 语法无法表达：@ 候选不出现，右键项会置灰并写明原因，不会生成指向其他文件的引用。
-支持 Cmd/Ctrl 多选、Shift 连选；可新建文件夹/空文件、复制/剪切/粘贴、创建副本、删除、
-拖拽移动、递归上传文件夹、下载文件夹、SHA-256 校验和，以及隐藏文件开关。
-图片/PDF 可直接预览；文本文件可编辑保存（mtime/size 冲突保护）；tar/zip 归档可浏览内容；
-选中多项可批量重命名；目录右键可「在终端中打开」，在远端目录直接起交互式终端。
-交互按文件管理器习惯重做：单击选中、双击打开、F2 行内改名、空格预览、Delete 删除、
-Cmd/Ctrl+A 全选、Cmd/Ctrl+F 搜索；路径栏可点面包屑定位、后退/前进，列表中的 `..` 返回上一级，双击路径或 Cmd/Ctrl+L 编辑路径；
-支持列表/树两种视图，命令栏图标化，传输队列停靠底部，底部有状态栏。
-上传期间需保持页面打开，下载失败可从已写入的位置继续。点文件后在面板内预览：Markdown 用 DSH 自带
-渲染器、其它文本/代码按代码块高亮显示，图片/PDF 直接预览，文本文件可编辑保存；全程不依赖任何第三方 UI 插件。
-文件/目录行图标直接使用 DSH 平台自带的 `FileTypeIcon`（与 better-sidebar 文件树是同一套彩色分类图标与文件夹图），旧版 DSH 缺少该组件时回退为内置线稿图标。
+## 兼容性与使用限制
 
-**表格与 Office 文档也在面板内预览**：
-- `.csv/.tsv`：读文本后解析成表格（RFC4180 引号、CRLF、BOM；行/列/单元格有上限，超出有截断提示），仍可切回编辑保存原始文本；
-- `.xls/.xlsx/.doc/.docx/.ppt/.pptx`：调用 **DSH 自带的 Office 转换引擎**（`officeKit.render`，经 `workspaceFiles` 授权读远端真实字节）转成 PDF，再用面板的 PDF 查看器直接显示；转换中显示进度、可取消，结果按文件大小/修改时间缓存；缺字体、引擎不可用、超时、文件过大等都有明确提示与「重试转换」按钮。
-- 若当前组合完全没有 Office 转换引擎，面板会显示「当前环境没有可用的 Office 转换引擎」，之后可以重试；不会另开原生预览标签。
-切换右侧栏标签时面板状态（目录、预览、展开项）会保留。
-压缩包、音视频、可执行文件、ODF/Pages/Key 等不支持在线预览的格式不会先读取远端内容，而是直接显示带锁标记的「不支持预览」页，并提供「下载」；图片/PDF 超过 32 MiB、文本超过预览上限时给出通用的大小提示。加载超过约 0.3 秒才显示对应类型的骨架屏（PDF/图片/表格/文档/幻灯片/文本），快文件不会闪骨架。本地会话打开时显示“当前会话不是远程工作区”。远程服务器不可用或 SSH
-运行时未就绪时，显示带线稿插画、主机/路径上下文、可折叠技术详情的可重试状态页，不再透出原始 JS 报错；
-加载中用骨架屏，空目录用轻量空状态。
+- 支持预览文本、Markdown、图片、PDF 和 CSV/TSV 表格。预览 Word、Excel 和 PowerPoint 需要 DSH 的 Office 转换引擎。
+- 远端具备相应工具时，可从右键菜单选择「浏览归档」查看受支持的压缩包内容。普通预览页会为不支持的格式提供下载入口。
+- 对话中的文件引用限定在当前会话的工作区内。工作区之外的绝对路径可能按本机路径处理。
+- 保存的 SSH 口令以未加密的形式存放在本机 DSH 配置中，建议使用 SSH 密钥。服务器主机密钥变化时，连接会被拒绝。
 
-会话里提到的远端工作区文件也可以点击跳转，并落到和右侧一致的位置：
-
-- 文本、代码、Markdown/HTML、JSON/YAML、无扩展名文件，以及图片/PDF → 打开右侧「工作区文件」页面并自动定位、预览该文件（与在页面里双击同一个文件看到的一致）；压缩包等不支持的类型会打开同一页面的「不支持预览」提示（可下载）；遗留的同名编辑器/预览标签会被清理。
-- 表格（xlsx/xls/csv/tsv/fods）与 Word/PowerPoint 的文件链接 → 也直接打开面板并在面板内预览（Office 转 PDF、CSV/TSV 表格），内容经 `workspaceFiles`/`officeKit` 桥接按 SFTP 读取；不再另开 DSH 原生预览标签。
-- 只有当我们的页面类型没有注册成功（异常降级）时，点击才交由右侧栏注册表自行处理；正常路径不会出现原生预览入口。
-
-**输入框的 `@` 文件补全也读取远端工作区**：远程会话里输入 `@` 会列出自己远端工作区的根目录，`@src/` 进入子目录，
-`@mai` 在工作区内做文件名模糊匹配；选中的 `@相对路径` 由远端 `read`/`edit` 工具解析。目录查询按需经 SFTP
-实时列目录；模糊查询用一次受限的远端 `find` 建索引（目录/文件分开扫描，排除 VCS/依赖目录，30 秒缓存，
-模型工具结果后立即失效），远端不可达时补全为空、不弹错误。**候选严格限定在当前会话自己的工作区**：
-绝对路径、`..`/`.` 路径和符号链接都不会成为候选；本地会话仍由 DSH 原逻辑只列本机文件，不会出现远端文件。
-
-## 已知限制
-
-- Files 面板顶部显示的是本地占位目录；实际读写使用远端路径。
-- 会话里提到的**工作区根目录之外**的绝对路径（例如远端 `/tmp/x`）无法与本地路径区分，仍按本机路径处理，不会跳转到远端文件；「在 Finder/默认应用中打开」也仍使用本机路径。
-- 终端优先使用本机 `ssh -tt`，跳板机认证沿用系统 ssh 配置 / agent。密码认证使用 OpenSSH `SSH_ASKPASS`。密码保存在私有临时目录中，macOS/Linux 使用 0700 目录和 0600 文件，Windows x64/ARM64 使用仅当前用户可访问的 ACL。Windows helper 仅在 OpenSSH 提示输入配置中目标主机的密码时读取并删除文件。终端退出时会清理临时目录，密码不出现在 argv 或日志中。**本机找不到 `ssh` 时**会回退到内置 `ssh2`：复用同一主机/认证配置、`ProxyJump`/`ProxyCommand` 和 known_hosts，支持键盘输入、`Ctrl+C`、缩放与断线清理；认证、主机密钥和网络错误会直接显示具体原因（含指纹）。ssh2 回退不做交互式主机密钥确认，未知密钥会显示指纹并拒绝连接。
-- 不支持 Windows 作为远端。
-- 口令（若使用）按上游方式保存在 profile 存储中，不加密；推荐密钥认证。
-- 远端写入是原子的，但没有跨编辑器冲突检测。
-- **不能与 `dsh-ssh-toolkit` 同时启用**（注册相同的 Host 服务与存储 domain）。
-- 更新检查已关闭：本仓库暂无发布仓库，设置页只显示当前版本。
-
-## 结构
-
-```
-index.js              Host 入口：sshPool 服务、hosts 域、工具路由钩子
-client.js             Web 入口：设置页（settings.section）+ Typert 客户端
-cordis.patch.yml      profile bundle 行
-src/hosts/            主机记录、校验、~/.ssh/config 导入
-src/ssh/              ssh2 连接池、TOFU、远端 exec/SFTP 文件访问、ssh2 交互终端回退
-src/tools/            bash / fs / search 的远端命令构造
-src/remote/           Typert 契约 + Host 服务
-src/workspace/        占位目录与路由
-src/compat/           右栏 Files / 终端桥接
-test/                 339 个 node:test 单测
-docs/DETAIL.md        插件详情页
-```
+更多操作说明和限制见[插件详情](./docs/DETAIL.md)。
 
 ## 开发
 
-```bash
+从本地仓库开发或测试插件时，请使用 Node.js 24.9 或更高版本。
+
+```sh
 pnpm install
-pnpm test          # 或 ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" --test test/*.test.js
-pnpm selfcheck     # 校验 client bundle 与 Typert 描述符
-pnpm pack          # 产出可安装 tarball
+pnpm test
+pnpm selfcheck
+pnpm pack
 ```
 
-## License
+## 许可证与致谢
 
-MIT，见 [LICENSE](./LICENSE)。原始工作 Copyright (c) 2026 dsh-ssh；
-延续工作 Copyright (c) 2026 Maiwulanjiang Maiming；本分叉的修改见 [UPSTREAM.md](./UPSTREAM.md)。
+采用 MIT 许可证，基于 [DeepSeek Harness SSH Toolkit v1.4.6](https://github.com/MaiwulanjiangMaiming/Deepseek-harness-SSH-toolkit)。详见[许可证](./LICENSE)、[署名](./CREDITS.md)和[上游说明](./UPSTREAM.md)。
