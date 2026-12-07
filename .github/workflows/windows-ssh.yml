@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-ssh-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   conpty:
     runs-on: windows-2025
@@ -25,10 +29,18 @@ jobs:
         run: |
           npm install --global pnpm@11.24.0
           pnpm install --frozen-lockfile
-      - name: Verify OpenSSH startup and password login in DSH ConPTY
-        env:
-          DSH_SMOKE_DEPS: ${{ runner.temp }}/dsh-subprocess-smoke
+      - name: Install the DSH subprocess provider
+        timeout-minutes: 3
         run: |
-          npm install --prefix "$env:DSH_SMOKE_DEPS" --no-save --no-audit --no-fund @deepseek-ai/dsh-subprocess-local@0.2.2-rc.5
+          $smokeDeps = Join-Path $env:RUNNER_TEMP dsh-subprocess-smoke
+          npm install --prefix "$smokeDeps" --no-save --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000 @deepseek-ai/dsh-subprocess-local@0.2.2-rc.5
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "DSH_SMOKE_DEPS=$smokeDeps" >> $env:GITHUB_ENV
+      - name: Verify the Windows Askpass helper
+        timeout-minutes: 2
+        run: node --test test/terminal-askpass.test.js
+      - name: Verify OpenSSH startup and password login in DSH ConPTY
+        timeout-minutes: 2
+        run: |
           $env:Path = "$env:SystemRoot\System32\OpenSSH;$env:Path"
-          node --test test/terminal-openssh.smoke.mjs test/terminal-askpass.test.js
+          node --test --test-force-exit test/terminal-openssh.smoke.mjs
