@@ -304,7 +304,13 @@ export async function appendKnownHost(path, host, port, keyType, keyBase64, opts
     }
   }
   const patterns = knownHostsPatterns(host, port);
-  for (const e of parseKnownHosts(text)) {
+  const entries = parseKnownHosts(text);
+  if (opts.rejectMismatch) {
+    verifyHostKey(host, port, Buffer.from(keyBase64, 'base64'), entries, {
+      hostId: opts.hostId, knownHostsPath: path, acceptNew: true,
+    });
+  }
+  for (const e of entries) {
     if (e && e.hashed) continue; // hashed entries cannot be compared as plaintext; skip
     if (patterns.includes(e.hostPat) && e.keyType === keyType && e.key === keyBase64) {
       return { appended: false, path };

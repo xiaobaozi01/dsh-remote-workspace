@@ -63,7 +63,7 @@ function makeFakeSsh(overrides = {}) {
   };
   const secrets = [{ path: ['hosts', 'h3', 'auth', 'password'], set: true }];
   const folders = { f1: { id: 'f1', name: '生产', parentId: '' } };
-  const calls = { save: [], delete: [], test: [], workspaces: [] };
+  const calls = { save: [], delete: [], test: [], trust: [], workspaces: [] };
   let revision = 1;
   const ssh = {
     async listHosts() {
@@ -92,6 +92,12 @@ function makeFakeSsh(overrides = {}) {
     },
     async testConnection(cfg) {
       calls.test.push(cfg);
+      if (overrides.unknownHostKey && calls.trust.length === 0) {
+        return { ok: true, value: {
+          ok: false, stage: 'host-key-unknown', hostId: cfg.cfg.id, host: cfg.cfg.host, port: cfg.cfg.port,
+          rawKeyBase64: 'Zm9v', fingerprint: 'SHA256:test-key', trustPrompt: 'test-prompt',
+        } };
+      }
       if (overrides.testFailure) {
         return { ok: true, value: {
           ok: false, error: 'All configured authentication methods failed', totalMs: 12, sftpOk: false,
@@ -116,6 +122,10 @@ function makeFakeSsh(overrides = {}) {
           { id: 'sftp', status: 'ok', ms: 5 },
         ],
       } };
+    },
+    async trustHostKey(...args) {
+      calls.trust.push(args);
+      return { ok: true, value: { ok: true } };
     },
     async checkUpdate() { return { ok: true, value: { current: '0.9.0' } }; },
     async saveFolder() { return { ok: true }; },
@@ -330,6 +340,28 @@ test('pre-save connection test uses the current form and opens the same dialog',
   props.dismissTest();
   assert.equal(snapshot().testDialog, null);
   assert.notEqual(snapshot().form, null);
+});
+
+test('trusting the host key retries a new connection without saving the form', async () => {
+  const { props, fake, snapshot } = await makeManager({ unknownHostKey: true });
+  props.beginAdd('');
+  props.patchForm({ name: 'new', host: 'ssh.example', port: '2222', user: 'root', authType: 'password', newPassword: 'pw' });
+  await props.testConnectionForm();
+
+  const draft = fake.calls.test[0].cfg;
+  assert.equal(snapshot().trustHostKey.hostId, draft.id);
+  assert.equal(snapshot().trustHostKey.host, draft.host);
+  assert.equal(snapshot().trustHostKey.port, 2222);
+  await props.trustAndRetry();
+
+  assert.deepEqual(fake.calls.trust, [[draft.id, 'Zm9v', 'SHA256:test-key', 'test-prompt']]);
+  assert.equal(fake.calls.test.length, 2);
+  assert.deepEqual(fake.calls.test[1].cfg.auth, draft.auth);
+  assert.equal(fake.calls.test[1].cfg.host, draft.host);
+  assert.deepEqual(fake.calls.save, []);
+  assert.equal(snapshot().trustHostKey, null);
+  assert.equal(snapshot().testDialog.result.ok, true);
+  assert.equal(snapshot().form.mode, 'add');
 });
 
 test('delete keeps workspace records, loads affected workspaces and requires confirmation', async () => {

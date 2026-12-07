@@ -590,6 +590,35 @@ test('trustHostKey appends the confirmed key to a temp known_hosts, idempotently
   }
 });
 
+test('trustHostKey accepts a tested draft endpoint on a fresh profile without a saved host', async (t) => {
+  const ctx = new Context();
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'dsh-ssh-draft-trust-'));
+  t.after(() => {
+    ctx.dispose?.();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  t.mock.method(os, 'homedir', () => dir);
+  const kh = path.join(dir, '.ssh', 'known_hosts');
+  const cfg = { id: 'draft', host: 'new.example', port: 2222 };
+  const blob = Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from('ssh-ed25519'), Buffer.alloc(4)]);
+  const rawKeyBase64 = blob.toString('base64');
+  const fingerprint = sshKeyFingerprint(blob);
+  const svc = new SshRemoteService(ctx, {
+    testConnection: async ({ id, host, port }) => ({
+      ok: false, stage: HOST_KEY_UNKNOWN_STAGE, hostId: id, host, port, rawKeyBase64, fingerprint,
+    }),
+  });
+
+  const { trustPrompt } = await svc.testConnection({ cfg });
+  assert.ok(trustPrompt);
+  await assert.rejects(() => svc.trustHostKey('another-host', rawKeyBase64, fingerprint, trustPrompt), /does not match/);
+  await assert.rejects(() => svc.trustHostKey(cfg.id, rawKeyBase64, 'SHA256:WRONG', trustPrompt), /does not match/);
+  const outcome = await svc.trustHostKey(cfg.id, rawKeyBase64, fingerprint, trustPrompt);
+  assert.equal(outcome.appended, true);
+  assert.equal(readFileSync(kh, 'utf8'), knownHostsLine(cfg.host, cfg.port, 'ssh-ed25519', rawKeyBase64) + '\n');
+  assert.equal(svc.resolveStored(cfg.id), undefined);
+});
+
 test('resolveRemoteHome surfaces a host-key-unknown as a structured VALUE (not a throw) for TOFU', async () => {
   const ctx = new Context();
   const unknownErr = new SshError({
