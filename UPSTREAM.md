@@ -17,7 +17,7 @@
 3. **Typert 标识**：`src/remote/contract.js` 的 `REMOTE_PACKAGE` 与 `client.js` 内联 descriptor
    统一为 `dsh-remote-workspace`（**不带 scope**）：descriptor id 形如
    `<package>#<namespace>/<method>`，scope 会额外引入一个 `/`。
-4. **版本门**：`engines.dsh` 改为 `>=0.2.2-rc.5 <0.3.0`，`engines.node` 改为 `>=24.9`；
+4. **版本门**：`engines.dsh` 改为 `>=0.2.2-rc.5 <0.4.0`，`engines.node` 改为 `>=24.9`；
    peerDependencies 同步到 `>=0.2.2-rc.5`。
 5. **更新检查**：`src/remote/service.js` 的 `UPDATE_CHECK_ENABLED = false`；设置页只显示当前版本，
    不访问 GitHub。将来建立发布仓库后把它打开并改 `UPDATE_REPO`。
@@ -37,7 +37,7 @@
    ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" scripts/client-selfcheck.mjs
    ```
 
-4. 在 DSH 0.2.2-rc.5 上重装插件，按 `docs/DETAIL.md` 的步骤做一次冒烟。
+4. 在 DSH 0.2.2-rc.5 和 0.3.x 上重装插件，按 `docs/DETAIL.md` 的步骤做一次冒烟。
 
 ## 未采用的上游内容
 

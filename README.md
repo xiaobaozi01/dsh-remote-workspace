@@ -11,7 +11,7 @@
 
 ## Requirements
 
-- **Local machine:** DSH Desktop `0.2.2-rc.5` or newer, below `0.3.0`. You can run DSH on macOS or Windows. Desktop supplies its own runtime.
+- **Local machine:** DSH Desktop `0.2.2-rc.5` or newer, below `0.4.0`. You can run DSH on macOS or Windows. Desktop supplies its own runtime.
 - **Remote host:** Linux or macOS with an SSH server. SFTP is recommended for file management and transfers.
 
 ## Install from npm

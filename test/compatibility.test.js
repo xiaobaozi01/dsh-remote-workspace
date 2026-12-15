@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-test('DSH requirement range covers 0.2.2-rc.5 through 0.2.x', () => {
-  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <0.3.0');
+test('DSH requirement range covers 0.2.2-rc.5 through 0.3.x', () => {
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.5 <0.4.0');
   for (const [name, range] of Object.entries(pkg.peerDependencies)) {
     if (name.startsWith('@deepseek-ai/dsh')) {
       assert.equal(range, pkg.engines.dsh, 'peer range for ' + name + ' must match engines.dsh');

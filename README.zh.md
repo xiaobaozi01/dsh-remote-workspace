@@ -11,7 +11,7 @@
 
 ## 环境要求
 
-- **本机**：使用 DSH Desktop `0.2.2-rc.5` 及以上、低于 `0.3.0` 的版本。macOS 和 Windows 均可作为本机，Desktop 自带运行时。
+- **本机**：使用 DSH Desktop `0.2.2-rc.5` 及以上、低于 `0.4.0` 的版本。macOS 和 Windows 均可作为本机，Desktop 自带运行时。
 - **远端**：运行 SSH 服务的 Linux 或 macOS。建议启用 SFTP，用于文件管理和传输。
 
 ## 从 npm 安装
