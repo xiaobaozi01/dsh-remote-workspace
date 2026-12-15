@@ -81,3 +81,11 @@ test('header shows SSH/SFTP status only once, in the subrow above the trace', ()
   assert.match(source, /sftpText\(\)/);
   assert.match(source, /data-rw-remote-subrow/);
 });
+
+test('remote sessions show the remote working folder in the Environment section', () => {
+  assert.match(source, /conversation\.session\.panel\.environment\.row/);
+  assert.match(source, /id: "ssh\.remote-project"/);
+  assert.match(source, /data-rw-remote-environment-project/);
+  assert.match(source, /:has\(\[data-rw-remote-environment-project\]\) \[data-session-panel-project\]\{display:none!important\}/);
+  assert.match(source, /remoteEnvironment\.workingFolder/);
+});

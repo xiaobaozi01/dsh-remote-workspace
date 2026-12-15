@@ -1415,3 +1415,35 @@ test('the workspace directory dialog highlights where commands, skills and MCP r
   assert.match(code, /React\.createElement\('strong', null, t\('scopeLocal'\)\)/);
   assert.equal(code.includes('dsh-remote-infotip'), false);
 });
+
+test('a remote working-folder row is added to the session panel Environment section', () => {
+  const harness = applyWith();
+  const registration = harness.slotRegistrations.find((r) => r.name === 'conversation.session.panel.environment.row');
+  assert.ok(registration, 'expected an Environment row registration');
+  assert.equal(registration.id, 'ssh.remote-project');
+  assert.equal(registration.order, 1);
+  assert.equal(registration.locale, 'settings.ssh');
+  assert.equal(typeof registration.inject, 'function');
+  const face = registration.inject('s1');
+  assert.equal(typeof face.getSsh, 'function');
+  assert.equal(typeof face.whenReady, 'function');
+  assert.equal(harness.slots.includes('conversation.session.panel.environment.row'), true);
+  assert.equal(registration.id === 'project', false, 'the stock local project row must not be replaced');
+});
+
+test('the remote Environment row model labels the remote host and splits remote paths', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.deepEqual(internals.rwRemotePathParts('/home/prod/app'), { name: 'app', parent: '/home/prod' });
+  assert.deepEqual(internals.rwRemotePathParts('/home/prod/'), { name: 'prod', parent: '/home' });
+  assert.deepEqual(internals.rwRemotePathParts('/'), { name: '/', parent: '' });
+  const info = {
+    remote: true, hostId: 'h1', hostName: '生产机', hostUser: 'root',
+    hostAddress: '10.0.0.1', hostPort: 2222, remotePath: '/srv/app',
+  };
+  assert.deepEqual(internals.rwRemoteEnvironmentModel(info), {
+    name: 'app', parent: '/srv', remotePath: '/srv/app', host: '生产机',
+  });
+  assert.equal(internals.rwRemoteEnvironmentModel({ ...info, hostName: '' }).host, 'root@10.0.0.1:2222');
+  assert.equal(internals.rwRemoteEnvironmentModel({ remote: false }), null);
+  assert.equal(internals.rwRemoteEnvironmentModel(null), null);
+});

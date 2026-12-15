@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
     var IconChevronDownOutlineRegular = primitives.IconChevronDownOutlineRegular;
     var IconChevronLeftOutlineRegular = primitives.IconChevronLeftOutlineRegular;
     var HoverCard = primitives.HoverCard;
+    var Tooltip = primitives.Tooltip;
     var IconSearchOutlineRegular = primitives.IconSearchOutlineRegular;
     var IconCloseOutlineRegular = primitives.IconCloseOutlineRegular;
     var IconDownloadOutlineRegular = primitives.IconDownloadOutlineRegular;
@@ -152,6 +153,7 @@ window.__ModuleLoader__.load({
       "remoteWorkbench.sftpUnavailable": "SFTP 不可用",
       "remoteWorkbench.sftpUnknown": "SFTP 未确认",
       "remoteWorkbench.checking": "检测中",
+      "remoteEnvironment.workingFolder": "远程工作目录",
       "terminal.title": "终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭终端",
@@ -847,6 +849,7 @@ window.__ModuleLoader__.load({
       "remoteWorkbench.sftpUnavailable": "SFTP unavailable",
       "remoteWorkbench.sftpUnknown": "SFTP unconfirmed",
       "remoteWorkbench.checking": "Checking",
+      "remoteEnvironment.workingFolder": "Remote working folder",
       "terminal.title": "Terminal",
       "terminal.new": "New terminal",
       "terminal.close": "Close terminal",
@@ -3798,6 +3801,16 @@ window.__ModuleLoader__.load({
       ".rw-transfers.standalone{flex:1;min-height:0;border-top:0;background:var(--dsw-alias-bg-base,#fff)}",
       ".rw-transfers.standalone .rw-transfer-panel{max-height:none;flex:1;min-height:0;overflow:auto}",
       ".rw-transfers-empty{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;color:var(--dsw-alias-label-tertiary,#8b919b);font-size:11px;text-align:center}",
+      // Remote Environment working-folder row (DSH 0.3 session panel). The row
+      // is additive: hide the stock local project row only while our remote row
+      // (marker attribute) is actually rendered in that Environment outlet.
+      '[data-slot="conversation.session.panel.environment.row"]:has([data-rw-remote-environment-project]) [data-session-panel-project]{display:none!important}',
+      ".rw-env-folder{display:flex;flex-wrap:wrap;align-items:baseline;min-width:0;height:1lh;overflow:hidden;white-space:nowrap}",
+      ".rw-env-folder:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#3b82f6));outline-offset:1px}",
+      ".rw-env-name{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}",
+      ".rw-env-parent{flex:1 1 0;min-width:5em;overflow:hidden;color:var(--dsw-alias-label-tertiary,#9a9a9a);text-overflow:ellipsis}",
+      ".rw-env-parent::before{padding:0 4px;content:'·'}",
+      ".rw-env-host{max-width:88px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
 
     ].join("");
     if (typeof document !== "undefined") {
@@ -13937,6 +13950,123 @@ window.__ModuleLoader__.load({
           }, React.createElement(IconTerminalGlyph, { size: 11 }), t("terminal.title"))));
     }
 
+    // ---------- remote session Environment row (DSH 0.3 session panel) ----------
+    /** Split a remote POSIX directory path into the name and its parent prefix. */
+    function rwRemotePathParts(remotePath) {
+      var value = String(remotePath == null ? "" : remotePath);
+      var trimmed = value.replace(/\/+$/, "");
+      if (trimmed === "") return { name: value || "/", parent: "" };
+      var cut = trimmed.lastIndexOf("/") + 1;
+      var name = trimmed.slice(cut) || trimmed;
+      var directory = trimmed.slice(0, cut);
+      return { name: name, parent: directory === "/" ? "/" : directory.replace(/\/+$/, "") };
+    }
+
+    /** Compact host label shown beside the remote working folder. */
+    function rwRemoteHostLabel(info) {
+      var hostName = info && info.hostName ? String(info.hostName).trim() : "";
+      if (hostName) return hostName;
+      var address = info && info.hostAddress ? String(info.hostAddress).trim() : "";
+      if (address) {
+        var user = info && info.hostUser ? String(info.hostUser).trim() : "";
+        var port = Number(info && info.hostPort);
+        return (user ? user + "@" : "") + address + (Number.isInteger(port) && port > 0 && port !== 22 ? ":" + port : "");
+      }
+      return info && info.hostId ? String(info.hostId) : "";
+    }
+
+    /** Row model from one ssh/workspaceInfo result; null for a local session. */
+    function rwRemoteEnvironmentModel(info) {
+      if (!info || info.remote !== true) return null;
+      var remotePath = typeof info.remotePath === "string" ? info.remotePath : "";
+      if (!remotePath) return null;
+      var parts = rwRemotePathParts(remotePath);
+      return {
+        name: parts.name,
+        parent: parts.parent,
+        remotePath: remotePath,
+        host: rwRemoteHostLabel(info),
+      };
+    }
+
+    /**
+     * Working-folder row for a remote session in the session panel's Environment
+     * section. It follows the stock row's path resolution and renders only when
+     * the host maps that path to a remote placeholder; otherwise the stock local
+     * row stays visible (the CSS only hides it while this row's marker exists).
+     */
+    function RemoteEnvironmentProjectRow(props) {
+      var sessionId = props.sessionId != null ? String(props.sessionId) : "";
+      var t = typeof props.t === "function" ? props.t : function (key) { return key; };
+      var getSsh = props.getSsh;
+      var whenReady = props.whenReady;
+      var current = typeof props.useProjection === "function"
+        ? props.useProjection("workingDirectory") : undefined;
+      var createdIn = typeof props.useSessions === "function"
+        ? props.useSessions(function (snapshot) {
+          var row = snapshot && snapshot.byId ? snapshot.byId[sessionId] : null;
+          return row && typeof row.cwd === "string" ? row.cwd : undefined;
+        })
+        : undefined;
+      var workspacePath = typeof props.useWorkspaces === "function"
+        ? props.useWorkspaces(function (snapshot) {
+          var items = snapshot && Array.isArray(snapshot.items) ? snapshot.items : [];
+          for (var i = 0; i < items.length; i += 1) {
+            if (items[i] && Array.isArray(items[i].sessionIds) && items[i].sessionIds.indexOf(sessionId) !== -1) return items[i].path;
+          }
+          return undefined;
+        })
+        : undefined;
+      var path = current != null ? current : (createdIn != null ? createdIn : workspacePath);
+      var state = React.useState(null);
+      var model = state[0];
+      var setModel = state[1];
+
+      React.useEffect(function () {
+        if (!path) {
+          setModel(null);
+          return undefined;
+        }
+        var cancelled = false;
+        var requestedPath = path;
+        setModel(null);
+        var ready = typeof whenReady === "function" ? whenReady() : Promise.resolve();
+        Promise.resolve(ready).then(function () {
+          if (cancelled) return null;
+          var ssh = typeof getSsh === "function" ? getSsh() : null;
+          if (!ssh || typeof ssh.workspaceInfo !== "function") return null;
+          return Promise.resolve(ssh.workspaceInfo(requestedPath)).then(function (response) {
+            return rwRemoteEnvironmentModel(unwrapRemoteResponse(response));
+          });
+        }).then(function (next) {
+          if (!cancelled) setModel(next ? { path: requestedPath, model: next } : null);
+        }).catch(function () {
+          if (!cancelled) setModel(null);
+        });
+        return function () { cancelled = true; };
+      }, [path, sessionId]);
+
+      if (!model || model.path !== path || !model.model) return null;
+      var view = model.model;
+      var tip = t("remoteEnvironment.workingFolder") + "\n"
+        + (view.host ? view.host + " · " : "") + view.remotePath;
+      return React.createElement("div", {
+          "data-session-panel-row": "",
+          "data-rw-remote-environment-project": "",
+        },
+        React.createElement("span", { "data-row-part": "body" },
+          React.createElement("span", { "data-row-part": "icon", "aria-hidden": "true" },
+            React.createElement(IconServerGlyphSmall, { size: 16 })),
+          React.createElement("span", { "data-row-part": "content" },
+            React.createElement(Tooltip, { label: tip, side: "left", delayMs: 500 },
+              React.createElement("span", { className: "rw-env-folder", tabIndex: 0 },
+                React.createElement("span", { className: "rw-env-name" }, view.name),
+                view.parent ? React.createElement("span", { className: "rw-env-parent" }, view.parent) : null)))),
+        view.host
+          ? React.createElement("span", { "data-row-part": "trailing", className: "rw-env-host", title: view.host }, view.host)
+          : null);
+    }
+
     // ---------- registration ----------
     var inject = ["slots", "uiWorkspace", "locale", "remote", "sessions"];
 
@@ -14491,6 +14621,26 @@ window.__ModuleLoader__.load({
         }, RemoteWorkspaceHeader);
       });
 
+      // The DSH 0.3 session panel adds an Environment section whose built-in
+      // "project" row shows the local placeholder cwd for a remote session. Add
+      // a remote working-folder row beside it; CSS hides the stock row only
+      // while this one renders (local sessions therefore keep the stock row).
+      // slots.inject waits for the slot declaration, so DSH 0.2.x is unaffected.
+      ctx.slots.inject("conversation.session.panel.environment.row", function () {
+        return ctx.slots.register({
+          name: "conversation.session.panel.environment.row",
+          id: "ssh.remote-project",
+          order: 1,
+          locale: "settings.ssh",
+          inject: function () {
+            return {
+              getSsh: getSsh,
+              whenReady: function () { return mountReady; },
+            };
+          },
+        }, RemoteEnvironmentProjectRow);
+      });
+
       // Custom toolview for the bash tool card: the keyed slot 'tool.call.toolview' is
       // registered with key:'bash' at priority -1 and the lowest priority renders
       // (dsh-client-ui-slots/lib/index.js:68-73,122), taking over the official bash row
@@ -14635,6 +14785,10 @@ window.__ModuleLoader__.load({
       rwSetContext: rwSetContext,
       rwContextSnapshot: rwContextSnapshot,
       RemoteWorkspaceHeader: RemoteWorkspaceHeader,
+      RemoteEnvironmentProjectRow: RemoteEnvironmentProjectRow,
+      rwRemotePathParts: rwRemotePathParts,
+      rwRemoteHostLabel: rwRemoteHostLabel,
+      rwRemoteEnvironmentModel: rwRemoteEnvironmentModel,
       remoteEntryIcon: remoteEntryIcon,
       connectionTestSteps: connectionTestSteps,
       remoteHostPickerLabel: remoteHostPickerLabel,
@@ -14643,4 +14797,3 @@ window.__ModuleLoader__.load({
     return { apply: apply, inject: inject, __internals: __internals };
   }
 });
-

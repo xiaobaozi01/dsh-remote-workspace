@@ -8,6 +8,7 @@ Import a host from `~/.ssh/config` or add it in DSH, then choose a remote direct
 - **An interactive terminal in the directory you need.** Open an SSH terminal at the workspace root from the session header, or open one in a subdirectory from the file tree. The agent's file operations, shell commands, and background jobs run on the remote host.
 - **Remote references in chat.** Type `@` to search the current workspace or insert a file or folder reference from its context menu. Preview a server log, then reference `@logs/app.log` and ask the agent to investigate.
 - **SSH connection management.** Organize hosts into folders, test connections, and verify host fingerprints in DSH. Switch back to a local session to return to local files. If Better Sidebar is enabled, its bottom workbench can also browse the remote workspace.
+- **Session environment display.** The working-folder row in the session panel's Environment section shows the remote host and remote directory for remote workspaces instead of the local placeholder; local sessions keep DSH's native row.
 
 ## Getting started
 
