@@ -1453,7 +1453,12 @@ window.__ModuleLoader__.load({
     // directoryFlow occupant locale (new namespace workspace.ssh)
     var SSH_ZH = {
       "title": "选择工作区目录",
-      "intro": "选择本机或某台远程主机上的目录作为工作区。之后会话会在该目录所在机器上执行。",
+      "intro": "选择本机或某台远程主机上的目录作为工作区。",
+      "scopeA": "命令与文件在",
+      "scopeRemote": "所选机器",
+      "scopeB": "上执行；技能脚本与 MCP 工具在",
+      "scopeLocal": "本机",
+      "scopeC": "执行。",
       "tab.local": "本机",
       "tab.remote": "远程主机",
       "local.home": "主目录",
@@ -1466,7 +1471,12 @@ window.__ModuleLoader__.load({
       "local.empty": "此文件夹为空",
       "local.loadFailed": "无法读取此文件夹",
       "local.createFailed": "无法新建文件夹",
-      "local.nativeHint": "在此处浏览目录不可用，改用本机文件夹选择器。",
+      "colName": "名称",
+      "colModified": "修改时间",
+      "colPermissions": "权限",
+      "colOwner": "所有者",
+      "local.nativeTitle": "选择本机文件夹",
+      "local.nativeHint": "当前环境不支持在应用内浏览目录，将打开系统文件夹选择器。",
       "local.nativeAgain": "重新选择…",
       "local.nativePick": "选择本机文件夹…",
       "host": "主机",
@@ -1475,12 +1485,14 @@ window.__ModuleLoader__.load({
       "home": "主目录",
       "back": "返回",
       "retry": "重试",
-      "use": "打开",
+      "use": "使用当前目录",
       "using": "正在准备…",
+      "creating": "正在创建…",
       "cancel": "取消",
       "loading": "正在加载…",
       "emptyDir": "此文件夹为空",
-      "filterPh": "输入文件夹名筛选…",
+      "filterPh": "筛选当前目录…",
+      "filterClear": "清空筛选",
       "filterNone": "没有匹配项：{query}",
       "loadHostsFailed": "无法读取主机列表",
       "loadDirFailed": "无法读取远端文件夹",
@@ -1504,7 +1516,12 @@ window.__ModuleLoader__.load({
     };
     var SSH_EN = {
       "title": "Select Workspace Directory",
-      "intro": "Pick a folder on this machine or on a remote host as the workspace. Sessions then run on that machine.",
+      "intro": "Pick a folder on this machine or on a remote host as the workspace.",
+      "scopeA": "Commands and files run on ",
+      "scopeRemote": "the selected machine",
+      "scopeB": "; skill scripts and MCP tools run on ",
+      "scopeLocal": "this machine",
+      "scopeC": ".",
       "tab.local": "This machine",
       "tab.remote": "Remote host",
       "local.home": "Home",
@@ -1517,7 +1534,12 @@ window.__ModuleLoader__.load({
       "local.empty": "This folder is empty",
       "local.loadFailed": "Couldn’t read this folder",
       "local.createFailed": "Couldn’t create folder",
-      "local.nativeHint": "In-app browsing isn’t available here, so we’ll use the system folder picker.",
+      "colName": "Name",
+      "colModified": "Modified time",
+      "colPermissions": "Permissions",
+      "colOwner": "Owner",
+      "local.nativeTitle": "Choose a local folder",
+      "local.nativeHint": "In-app browsing isn’t available here; the system folder picker will open instead.",
       "local.nativeAgain": "Choose again…",
       "local.nativePick": "Choose a local folder…",
       "host": "Host",
@@ -1526,12 +1548,14 @@ window.__ModuleLoader__.load({
       "home": "Home",
       "back": "Back",
       "retry": "Retry",
-      "use": "Open",
+      "use": "Use this folder",
       "using": "Preparing…",
+      "creating": "Creating…",
       "cancel": "Cancel",
       "loading": "Loading…",
       "emptyDir": "This folder is empty",
-      "filterPh": "Type to filter folders…",
+      "filterPh": "Filter this folder…",
+      "filterClear": "Clear filter",
       "filterNone": "No match for \u201c{query}\u201d",
       "loadHostsFailed": "Couldn’t load hosts",
       "loadDirFailed": "Couldn’t read the remote folder",
@@ -1596,6 +1620,11 @@ window.__ModuleLoader__.load({
       var id = host && host.id ? String(host.id) : '';
       var hostPart = host && host.host ? String(host.host) : '';
       return name || (hostPart ? hostPart + (id ? ' (' + id + ')' : '') : id || '(unnamed)');
+    }
+    function remoteHostPickerLabel(host, folders) {
+      var title = displayHostTitle(host);
+      var folder = host && host.folderId ? folderPath(folders, host.folderId) : '';
+      return { title: title, folder: folder, label: title + (folder ? ' · ' + folder : '') };
     }
     function displayAuthType(host) {
       return host && host.auth && host.auth.type === 'password' ? 'password' : 'key';
@@ -3257,6 +3286,7 @@ window.__ModuleLoader__.load({
       ".tk-saved{color:var(--dsw-alias-state-success-primary,#22c55e);margin:0;font-size:12px;line-height:18px}",
       ".dsh-delete-modal{width:min(440px,100%)}",
       ".dsh-trust-dialog{width:min(480px,100%)}",
+      ".dsh-trust-dialog.dsh-trust-dialog{width:min(480px,100%)}",
       ".dsh-trust{display:flex;flex-direction:column;gap:10px}",
       ".dsh-trust-intro{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#9a9a9a);word-break:break-word}",
       ".dsh-trust-row{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:20px}",
@@ -3269,32 +3299,80 @@ window.__ModuleLoader__.load({
       ".tk-version-link:hover{color:var(--dsw-alias-link-hover,#6cb0ff)}",
       ".tk-version-ok{color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
       ".dsh-remote-dialog{width:min(520px,100%);box-sizing:border-box;overflow-x:hidden}",
+      ".dsh-remote-dialog.dsh-remote-dialog{width:min(520px,100%);box-sizing:border-box;overflow-x:hidden}",
       ".dsh-remote-pick,.dsh-remote-browse{display:flex;flex-direction:column;gap:10px;min-height:220px}",
       ".dsh-remote-label{font-size:11px;line-height:14px;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-header{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:12px;background:var(--dsw-alias-bg-layer-2,#232529);box-sizing:border-box}",
+      ".dsh-remote-hostbar{display:flex;align-items:center;gap:8px;min-width:0}",
+      ".dsh-remote-hosticon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 12%,transparent);color:var(--dsw-alias-brand-primary,#4c8dff)}",
+      ".dsh-remote-hostcontrol{display:flex;flex:1;min-width:0}",
+      ".dsh-remote-hostcontrol .dsh-select{flex:1;min-width:0;width:100%}",
+      ".dsh-remote-hostcontrol .dsh-remote-hostswitch{flex:1;min-width:0;max-width:none}",
+      ".dsh-remote-hostcontrol .dsh-remote-hostpill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".dsh-remote-navbar{display:flex;align-items:center;gap:6px;min-width:0}",
+      ".dsh-remote-back{display:inline-flex;align-items:center;gap:2px;flex:none;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#b8b8b8);font:inherit;font-size:12px;line-height:16px;cursor:pointer}",
+      ".dsh-remote-back:hover:not(:disabled){color:var(--dsw-alias-label-primary,#e6e6e6)}",
+      ".dsh-remote-back:disabled{opacity:.45;cursor:default}",
+      ".dsh-remote-back > svg{display:block;flex:none}",
+      ".dsh-remote-footer{display:flex;justify-content:space-between;align-items:center;gap:8px}",
+      ".dsh-remote-footer .dsh-remote-actions{margin-left:auto}",
       ".dsh-remote-empty{display:flex;align-items:center;justify-content:center;min-height:140px;padding:12px;border:1px dashed var(--dsw-alias-border-l2,#36373b);border-radius:12px;color:var(--dsw-alias-label-tertiary,#9a9a9a);font-size:13px;text-align:center}",
       ".dsh-remote-hint{font-size:11px;line-height:14px;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
       ".dsh-remote-pathbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
       ".dsh-remote-hostswitch{flex:none;min-width:180px;max-width:220px}",
+      ".dsh-remote-host-option{display:flex;align-items:center;gap:6px;min-width:0;width:100%}",
+      ".dsh-remote-host-option-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".dsh-remote-host-option-folder{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b919b) 12%,transparent);color:var(--dsw-alias-label-tertiary,#8b919b);font-size:10px;line-height:14px;box-sizing:border-box}",
       ".dsh-remote-path{flex:1;min-width:0;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary,#b8b8b8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}",
       ".dsh-remote-list{display:flex;flex-direction:column;gap:2px;width:100%;height:240px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden}",
       ".dsh-remote-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#e6e6e6);font-size:13px;line-height:18px;text-align:left;cursor:pointer}",
+      ".dsh-remote-row-withmeta{display:grid;grid-template-columns:minmax(0,1fr) 78px 78px 66px;align-items:center;gap:8px}",
       ".dsh-remote-row:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2,#232529)}",
       ".dsh-remote-row:disabled{opacity:.5;cursor:default}",
       ".dsh-remote-row-file{cursor:default;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
       ".dsh-remote-row-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-            ".dsh-remote-filter{display:flex;flex:none;width:100%}",
-      ".dsh-remote-filter-input{width:100%;height:30px;box-sizing:border-box;padding:0 10px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1c1d21);color:var(--dsw-alias-label-primary,#e6e6e6);font-size:13px;line-height:18px;outline:none}",
+      ".dsh-remote-row-withmeta .dsh-remote-row-name{display:flex;align-items:center;gap:8px;flex:none;min-width:0;overflow:hidden;text-overflow:clip;white-space:normal}",
+      ".dsh-remote-row-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".dsh-remote-row-file .dsh-remote-row-name{padding-left:22px}",
+      ".dsh-remote-row-file.dsh-remote-row-withmeta .dsh-remote-row-name{padding-left:22px}",
+      ".dsh-remote-row-meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary,#9a9a9a);font-variant-numeric:tabular-nums}",
+      ".dsh-remote-list-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) 78px 78px 66px;align-items:center;gap:8px;width:100%;height:22px;box-sizing:border-box;padding:0 8px;font-size:10px;line-height:14px;color:var(--dsw-alias-label-tertiary,#9a9a9a);background:var(--dsw-alias-bg-layer-2,#232529);flex:none}",
+      ".dsh-remote-list-head > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".dsh-remote-list-head > span:first-child{padding-left:22px}",
+      ".dsh-remote-newfolder-entry{display:flex;flex-direction:column;gap:4px;padding:2px 0}",
+      ".dsh-remote-newfolder-row{display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--dsw-alias-brand-primary,#4c8dff);border-radius:8px;background:var(--dsw-alias-bg-layer-2,#232529)}",
+      ".dsh-remote-newfolder-row > svg{flex:none;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-newfolder-input{flex:1;min-width:0;height:26px;box-sizing:border-box;padding:0 4px;border:0;background:transparent;color:var(--dsw-alias-label-primary,#e6e6e6);font-size:12px;line-height:16px;outline:none}",
+      ".dsh-remote-newfolder-action{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-tertiary,#9a9a9a);cursor:pointer}",
+      ".dsh-remote-newfolder-action:hover:not(:disabled){background:var(--dsw-alias-bg-layer-1,#1c1d21);color:var(--dsw-alias-label-primary,#e6e6e6)}",
+      ".dsh-remote-newfolder-action.is-primary{color:var(--dsw-alias-brand-primary,#4c8dff)}",
+      ".dsh-remote-newfolder-action:disabled{opacity:.45;cursor:default}",
+      ".dsh-remote-newfolder-error{padding:0 8px;font-size:11px;line-height:15px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".dsh-remote-filter{display:flex;align-items:center;gap:6px;flex:none;width:100%;height:30px;box-sizing:border-box;padding:0 8px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1c1d21)}",
+      ".dsh-remote-filter:focus-within{border-color:var(--dsw-alias-state-business-primary,#3b82f6)}",
+      ".dsh-remote-filter-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-filter-input{flex:1;min-width:0;height:100%;box-sizing:border-box;padding:0;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-primary,#e6e6e6);font-size:13px;line-height:18px;outline:none}",
       ".dsh-remote-filter-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
-      ".dsh-remote-filter-input:focus{border-color:var(--dsw-alias-state-business-primary,#3b82f6)}",
+      ".dsh-remote-filter-input:focus{border-color:transparent}",
       ".dsh-remote-filter-input:disabled{opacity:.6}",
+      ".dsh-remote-filter-clear{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-tertiary,#9a9a9a);cursor:pointer}",
+      ".dsh-remote-filter-clear:hover{background:var(--dsw-alias-bg-layer-2,#232529);color:var(--dsw-alias-label-primary,#e6e6e6)}",
 ".dsh-remote-error{display:flex;align-items:flex-start;gap:6px;padding:8px 10px;border-radius:10px;color:var(--dsw-alias-state-error-primary,#ef4444);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 12%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 30%,transparent);font-size:12px;line-height:16px;word-break:break-word}",
       ".dsh-remote-actions{display:flex;justify-content:flex-end;gap:8px}",
       ".dsh-flow{display:flex;flex-direction:column;gap:10px;min-height:0}",
+      ".dsh-remote-scope{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 4px;margin-top:-10px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 22%,transparent);border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 8%,transparent);font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#b8b8b8)}",
+      ".dsh-remote-scope strong{font-weight:600;color:var(--dsw-alias-brand-primary,#4c8dff)}",
       ".dsh-tabs{display:flex;gap:4px;flex:none}",
       ".dsh-tab{display:inline-flex;align-items:center;height:28px;padding:0 12px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#b8b8b8);font-size:12px;line-height:16px;cursor:pointer}",
       ".dsh-tab:hover:not(.active){background:var(--dsw-alias-bg-layer-2,#232529)}",
       ".dsh-tab.active{color:var(--dsw-alias-label-primary,#e6e6e6);background:var(--dsw-alias-bg-layer-2,#232529);border-color:var(--dsw-alias-border-l1,#2c2d31)}",
       ".dsh-local-actions{display:flex;justify-content:flex-end;gap:8px}",
+      ".dsh-remote-browse.is-native{min-height:0}",
+      ".dsh-remote-native{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0;padding:24px 16px;border:1px dashed var(--dsw-alias-border-l2,#36373b);border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,#232529) 65%,transparent);text-align:center}",
+      ".dsh-remote-native-icon{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4c8dff) 12%,transparent);color:var(--dsw-alias-brand-primary,#4c8dff)}",
+      ".dsh-remote-native-title{font-size:14px;line-height:20px;font-weight:600;color:var(--dsw-alias-label-primary,#e6e6e6)}",
+      ".dsh-remote-native-desc{margin:0;max-width:300px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-native .dsh-local-actions{justify-content:center;margin-top:2px}",
       ".dsh-newfolder{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:12px;background:var(--dsw-alias-bg-layer-1,#1c1d21)}",
       ".dsh-newfolder-input{height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,#36373b);background:var(--dsw-alias-bg-layer-2,#232529);color:var(--dsw-alias-label-primary,#e6e6e6);font-size:13px;width:100%;box-sizing:border-box}",
       // Sidebar presence dot on remote workspace rows. DSH 0.2.1 exposes no slot
@@ -3563,6 +3641,11 @@ window.__ModuleLoader__.load({
       ".tkx-import-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:2px}",
       ".tkx-dialog{width:min(560px,100%);max-height:min(88vh,900px);padding:0;border:1px solid var(--dsw-alias-border-l2,#d9d9de);border-radius:16px;background:var(--dsw-alias-bg-base,#fff);box-shadow:0 24px 70px rgba(16,18,24,.22);overflow:hidden}",
       ".tkx-editor-dialog{width:min(660px,100%)}",
+      // DSH 0.3's Modal.module.css sets its .dialog width to min(380px, 100%).
+      // Keep the plugin's own width and surface styling with a higher-specificity
+      // selector, since the two class rules otherwise tie on stylesheet order.
+      ".tkx-dialog.tkx-dialog{width:min(560px,100%);max-height:min(88vh,900px);padding:0;border:1px solid var(--dsw-alias-border-l2,#d9d9de);border-radius:16px;background:var(--dsw-alias-bg-base,#fff);box-shadow:0 24px 70px rgba(16,18,24,.22);overflow:hidden}",
+      ".tkx-dialog.tkx-dialog.tkx-editor-dialog{width:min(660px,100%)}",
       ".tkx-dialog-shell{display:flex;flex-direction:column;min-height:0;max-height:min(88vh,900px);background:var(--dsw-alias-bg-base,#fff)}",
       ".tkx-dialog-head,.tkx-editor-head{display:flex;align-items:center;gap:11px;padding:16px 18px;border-bottom:1px solid var(--dsw-alias-border-l1,#e7e7ea);flex:none;min-width:0}",
       ".tkx-dialog-icon{width:38px;height:38px;flex:none;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3f7cff) 11%,transparent);color:var(--dsw-alias-brand-primary,#3f7cff)}",
@@ -3980,7 +4063,10 @@ window.__ModuleLoader__.load({
         "aria-expanded": open,
         onClick: function (e) { e.stopPropagation(); setOpen(!open); }
       },
-        React.createElement("span", { className: "dsh-select-value" }, selected ? selected.label : (props.placeholder || "")),
+        React.createElement("span", {
+          className: "dsh-select-value",
+          title: selected && typeof selected.triggerLabel === "string" ? selected.triggerLabel : undefined
+        }, selected ? (selected.triggerLabel !== undefined ? selected.triggerLabel : selected.label) : (props.placeholder || "")),
         React.createElement(IconChevronDownOutlineRegular, { size: 14, className: "dsh-select-chevron" })
       );
       return React.createElement(Menu, {
@@ -4312,6 +4398,32 @@ window.__ModuleLoader__.load({
       if (bits & 0o2000) out[6] = out[6] === 'x' ? 's' : 'S';
       if (bits & 0o1000) out[9] = out[9] === 'x' ? 't' : 'T';
       return out.join('');
+    }
+    function remoteNumericPermissions(entry) {
+      var mode = entry && entry.mode;
+      if (typeof mode === 'number' && Number.isFinite(mode)) {
+        return (Math.trunc(mode) & 0o7777).toString(8).padStart(3, '0');
+      }
+      var text = String(entry && entry.permissions || '');
+      if (text.length > 9) text = text.slice(-9);
+      if (text.length < 9) return '';
+      var bits = 0;
+      var triples = [
+        [0, 0o400, 0o200, 0o100, 0o4000],
+        [3, 0o040, 0o020, 0o010, 0o2000],
+        [6, 0o004, 0o002, 0o001, 0o1000],
+      ];
+      for (var i = 0; i < triples.length; i++) {
+        var t = triples[i];
+        var r = text.charAt(t[0]);
+        var w = text.charAt(t[0] + 1);
+        var x = text.charAt(t[0] + 2);
+        if (r === 'r') bits |= t[1];
+        if (w === 'w') bits |= t[2];
+        if (x === 'x' || x === 's' || x === 't') bits |= t[3];
+        if (x === 's' || x === 'S' || x === 't' || x === 'T') bits |= t[4];
+      }
+      return bits.toString(8).padStart(3, '0');
     }
     function remoteAbsoluteTime(value) {
       var num = Number(value);
@@ -11141,6 +11253,9 @@ window.__ModuleLoader__.load({
       var nativeMode = nativeModeState[0];
       var setNativeMode = nativeModeState[1];
       var nativeFiredRef = React.useRef(false);
+      var nativeCancelledState = React.useState(false);
+      var nativeCancelled = nativeCancelledState[0];
+      var setNativeCancelled = nativeCancelledState[1];
 
       function failureText(err) {
         if (err && typeof err === 'object') {
@@ -11259,9 +11374,10 @@ window.__ModuleLoader__.load({
       // pops the system dialog exactly once on the open rising edge and reports one
       // result; align with that when browse capability is missing (marker hit): each
       // "enter local tab" triggers one pick whose result goes through the shared
-      // reportOutcome (cancel → close the whole dialog; picked → onPicked; failure →
-      // onError). The system dialog cannot create folders, so native mode does not
-      // render "new folder" (matching the official native picker).
+      // reportOutcome (picked → onPicked; failure → onError). Cancelling the system
+      // dialog returns to this plugin dialog instead of closing the whole flow.
+      // The system dialog cannot create folders, so native mode does not render
+      // "new folder" (matching the official native picker).
       function fireNativePick() {
         if (nativeFiredRef.current) return;
         nativeFiredRef.current = true;
@@ -11270,10 +11386,11 @@ window.__ModuleLoader__.load({
         Promise.resolve().then(function () { return fn(); }).then(function (path) {
           if (gen !== props.generationRef.current) return;
           if (path === null || path === undefined) {
-            // On cancel call the owner's cancel directly (it sets reported first,
-            // then invokes the raw onCancel); not wrapped via reportOutcome, or the
-            // cancel's reported self-check short-circuits and the dialog won't close.
-            onCancel();
+            // Cancelling the system picker returns to the plugin's local picker.
+            // It must not report an outcome: the workspace directory dialog stays
+            // open so the user can retry or choose Cancel explicitly.
+            nativeFiredRef.current = false;
+            setNativeCancelled(true);
           } else {
             reportOutcome(onPicked, path);
           }
@@ -11290,6 +11407,7 @@ window.__ModuleLoader__.load({
       function enterNativeMode() {
         if (nativeModeRef) nativeModeRef.current = true;
         setNativeMode(true);
+        setNativeCancelled(false);
         setLoading(false);
         setError(null);
         setCreateError(null);
@@ -11297,6 +11415,7 @@ window.__ModuleLoader__.load({
       }
       function pickNative() {
         nativeFiredRef.current = false;
+        setNativeCancelled(false);
         fireNativePick();
       }
 
@@ -11350,21 +11469,25 @@ window.__ModuleLoader__.load({
         // Native fallback UI: explanatory text + an explicit "choose local folder…"
         // button (clicking it pops the system dialog) + cancel — no directory list
         // and no "new folder", aligned with the official native picker.
-        return React.createElement('div', { className: 'dsh-remote-browse' },
-          React.createElement('div', { className: 'dsh-remote-hint' }, t('local.nativeHint')),
-          React.createElement('div', { className: 'dsh-local-actions' },
-            React.createElement(Button, {
-              variant: 'primary',
-              size: 'sm',
-              disabled: busy,
-              onClick: pickNative
-            }, t('local.nativePick')),
-            React.createElement(Button, {
-              variant: 'ghost',
-              size: 'sm',
-              disabled: busy,
-              onClick: onCancel
-            }, t('cancel'))
+        return React.createElement('div', { className: 'dsh-remote-browse is-native' },
+          React.createElement('div', { className: 'dsh-remote-native' },
+            React.createElement('span', { className: 'dsh-remote-native-icon' }, React.createElement(IconFolderCloseRegular, { size: 22 })),
+            React.createElement('strong', { className: 'dsh-remote-native-title' }, t('local.nativeTitle')),
+            React.createElement('p', { className: 'dsh-remote-native-desc' }, t('local.nativeHint')),
+            React.createElement('div', { className: 'dsh-local-actions' },
+              React.createElement(Button, {
+                variant: 'primary',
+                size: 'sm',
+                disabled: busy,
+                onClick: pickNative
+              }, nativeCancelled ? t('local.nativeAgain') : t('local.nativePick')),
+              React.createElement(Button, {
+                variant: 'ghost',
+                size: 'sm',
+                disabled: busy,
+                onClick: onCancel
+              }, t('cancel'))
+            )
           )
         );
       }
@@ -11398,6 +11521,7 @@ window.__ModuleLoader__.load({
       var ssh = {
         listHosts: props.listHosts,
         listRemoteDir: props.listRemoteDir,
+        mkdirRemotePath: props.mkdirRemotePath,
         resolveRemoteHome: props.resolveRemoteHome,
         createPlaceholder: props.createPlaceholder,
         trustHostKey: props.trustHostKey,
@@ -11479,6 +11603,22 @@ window.__ModuleLoader__.load({
       var filter = filterState[0];
       var setFilter = filterState[1];
       var filterRef = React.useRef(null);
+      var newFolderState = React.useState(false);
+      var newFolder = newFolderState[0];
+      var setNewFolder = newFolderState[1];
+      var newFolderDraftState = React.useState('');
+      var newFolderDraft = newFolderDraftState[0];
+      var setNewFolderDraft = newFolderDraftState[1];
+      var newFolderErrorState = React.useState(null);
+      var newFolderError = newFolderErrorState[0];
+      var setNewFolderError = newFolderErrorState[1];
+      var newFolderBusyState = React.useState(false);
+      var newFolderBusy = newFolderBusyState[0];
+      var setNewFolderBusy = newFolderBusyState[1];
+      var newFolderRef = React.useRef(null);
+      React.useEffect(function () {
+        if (newFolder && newFolderRef.current && typeof newFolderRef.current.focus === 'function') newFolderRef.current.focus();
+      }, [newFolder]);
 
       // Unified call into the injected remote method: a synchronous throw or a
       // returned promise both converge to a promise.
@@ -11495,6 +11635,12 @@ window.__ModuleLoader__.load({
         return response && response.error && response.error.message
           ? String(response.error.message)
           : (fallback || 'remote call failed');
+      }
+      function hostOptionLabel(host) {
+        if (!host.folder) return host.title;
+        return React.createElement('span', { className: 'dsh-remote-host-option' },
+          React.createElement('span', { className: 'dsh-remote-host-option-name', title: host.title }, host.title),
+          React.createElement('span', { className: 'dsh-remote-host-option-folder', title: host.folder }, '[' + host.folder + ']'));
       }
 
       // Load the host list (retryable): on failure set phase='error' and show an
@@ -11516,15 +11662,17 @@ window.__ModuleLoader__.load({
             return;
           }
           var dict = (response.value && response.value.hosts) || {};
+          var folders = (response.value && response.value.folders) || {};
           var list = [];
           for (var id in dict) {
             if (!Object.prototype.hasOwnProperty.call(dict, id)) continue;
             var entry = dict[id] && typeof dict[id] === 'object' ? dict[id] : {};
-            list.push({ id: id, title: displayHostTitle(Object.assign({}, entry, { id: entry.id != null ? entry.id : id })) });
+            var meta = remoteHostPickerLabel(Object.assign({}, entry, { id: entry.id != null ? entry.id : id }), folders);
+            list.push({ id: id, title: meta.title, folder: meta.folder, triggerLabel: meta.label });
           }
           list.sort(function (a, b) {
-            var an = String(a.title).toLowerCase();
-            var bn = String(b.title).toLowerCase();
+            var an = String(a.title).toLowerCase() + '\u0000' + String(a.folder).toLowerCase();
+            var bn = String(b.title).toLowerCase() + '\u0000' + String(b.folder).toLowerCase();
             return an < bn ? -1 : an > bn ? 1 : 0;
           });
           setHosts(list);
@@ -11558,6 +11706,9 @@ window.__ModuleLoader__.load({
         setLoading(true);
         setError(null);
         setFilter('');
+        setNewFolder(false);
+        setNewFolderDraft('');
+        setNewFolderError(null);
         call('listRemoteDir', host, path).then(function (response) {
           if (gen !== props.generationRef.current) return;
           setLoading(false);
@@ -11596,6 +11747,9 @@ window.__ModuleLoader__.load({
         setCwd('');
         setStack([]);
         setFilter('');
+        setNewFolder(false);
+        setNewFolderDraft('');
+        setNewFolderError(null);
         call('resolveRemoteHome', host).then(function (home) {
           if (gen !== props.generationRef.current) return;
           var hki = hostKeyInfoOf(home);
@@ -11632,6 +11786,40 @@ window.__ModuleLoader__.load({
         if (!entry || entry.type !== 'dir' || loading || adopting || busy || !cwd) return;
         var next = stack.concat([cwd]);
         listInto(hostId, (cwd.endsWith('/') ? cwd : cwd + '/') + entry.name, next);
+      }
+      function toggleNewFolder() {
+        if (loading || adopting || busy) return;
+        setNewFolderError(null);
+        setNewFolderDraft('');
+        setNewFolder(function (open) { return !open; });
+      }
+      function createRemoteFolder() {
+        var name = String(newFolderDraft || '').trim();
+        if (!name || newFolderBusy || loading || adopting || busy || !cwd) return;
+        setNewFolderBusy(true);
+        setNewFolderError(null);
+        var gen = props.generationRef.current;
+        call('mkdirRemotePath', hostId, cwd, name).then(function (response) {
+          if (gen !== props.generationRef.current) return;
+          setNewFolderBusy(false);
+          if (!response || response.ok !== true) {
+            setNewFolderError(remoteResponseError(response, t('local.createFailed')));
+            return;
+          }
+          var value = response.value;
+          if (value && value.ok === false) {
+            setNewFolderError(value.message || t('local.createFailed'));
+            return;
+          }
+          setNewFolder(false);
+          setNewFolderDraft('');
+          setNewFolderError(null);
+          listInto(hostId, cwd, stack);
+        }, function (err) {
+          if (gen !== props.generationRef.current) return;
+          setNewFolderBusy(false);
+          setNewFolderError(messageOf(err));
+        });
       }
       function goBack() {
         if (stack.length === 0 || loading || adopting) return;
@@ -11709,7 +11897,7 @@ window.__ModuleLoader__.load({
       var body = null;
       if (phase === 'hosts' || phase === 'empty' || phase === 'error') {
         var options = hosts.map(function (h) {
-          return { value: h.id, label: h.title };
+          return { value: h.id, label: hostOptionLabel(h), triggerLabel: h.triggerLabel };
         });
         var emptyOrError = null;
         if (phase === 'error') {
@@ -11731,57 +11919,113 @@ window.__ModuleLoader__.load({
           );
         }
         body = React.createElement('div', { className: 'dsh-remote-pick' },
-          React.createElement('label', { className: 'dsh-remote-label' }, t('host')),
-          React.createElement(SelectMenu, {
-            value: hostId,
-            disabled: loading || phase === 'error',
-            placeholder: t('hostPh'),
-            options: options,
-            onChange: function (id) { selectHost(id); }
-          }),
+          React.createElement('div', { className: 'dsh-remote-header' },
+            React.createElement('div', { className: 'dsh-remote-hostbar' },
+              React.createElement('span', { className: 'dsh-remote-hosticon' }, React.createElement(IconServerGlyphSmall, { size: 14 })),
+              React.createElement('div', { className: 'dsh-remote-hostcontrol' },
+                React.createElement(SelectMenu, {
+                  value: hostId,
+                  disabled: loading || phase === 'error',
+                  placeholder: t('hostPh'),
+                  options: options,
+                  onChange: function (id) { selectHost(id); }
+                })
+              )
+            )
+          ),
           emptyOrError,
           loading ? React.createElement('div', { className: 'dsh-remote-hint' }, t('loading')) : null,
-          React.createElement('div', { className: 'dsh-remote-actions' },
-            React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy || adopting, onClick: props.onCancel }, t('cancel'))
+          React.createElement('div', { className: 'dsh-remote-footer' },
+            React.createElement('div', { className: 'dsh-remote-actions' },
+              React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy || adopting, onClick: props.onCancel }, t('cancel'))
+            )
           )
         );
       } else if (phase === 'browse') {
         var visible = filterEntries(entries, filter);
+        var listHead = React.createElement('div', { className: 'dsh-remote-list-head' },
+          React.createElement('span', null, t('colName')),
+          React.createElement('span', null, t('colModified')),
+          React.createElement('span', null, t('colPermissions')),
+          React.createElement('span', null, t('colOwner')));
+        var newFolderEntry = newFolder ? React.createElement('div', { className: 'dsh-remote-newfolder-entry' },
+          React.createElement('div', { className: 'dsh-remote-newfolder-row' },
+            React.createElement(IconFolderCloseRegular, { size: 14 }),
+            React.createElement('input', {
+              ref: newFolderRef,
+              type: 'text',
+              className: 'dsh-remote-newfolder-input',
+              value: newFolderDraft,
+              placeholder: t('local.folderName'),
+              'aria-label': t('local.newFolder'),
+              autoComplete: 'off',
+              disabled: newFolderBusy || loading || adopting || busy,
+              onChange: function (event) { setNewFolderDraft(event.target.value); setNewFolderError(null); },
+              onKeyDown: function (event) {
+                if (event.key === 'Enter') { event.preventDefault(); createRemoteFolder(); }
+                if (event.key === 'Escape' && !newFolderBusy) { event.preventDefault(); setNewFolder(false); setNewFolderDraft(''); setNewFolderError(null); }
+              }
+            }),
+            React.createElement('button', {
+              type: 'button', className: 'dsh-remote-newfolder-action is-primary',
+              title: t('local.create'), 'aria-label': t('local.create'),
+              disabled: newFolderBusy || loading || adopting || busy || !String(newFolderDraft || '').trim(),
+              onClick: createRemoteFolder
+            }, newFolderBusy ? React.createElement(IconLoadingOutlineRegular, { size: 13 }) : React.createElement(IconCheckOutlineRegular, { size: 13 })),
+            React.createElement('button', {
+              type: 'button', className: 'dsh-remote-newfolder-action',
+              title: t('cancel'), 'aria-label': t('cancel'),
+              disabled: newFolderBusy,
+              onClick: function () { setNewFolder(false); setNewFolderDraft(''); setNewFolderError(null); }
+            }, React.createElement(IconCloseOutlineRegular, { size: 13 }))
+          ),
+          newFolderError ? React.createElement('div', { className: 'dsh-remote-newfolder-error', role: 'alert' }, newFolderError) : null
+        ) : null;
         var rows;
-        if (visible.length === 0) {
+        if (visible.length === 0 && !newFolder) {
           // Keep the fixed-height list box even when nothing matches, so the dialog
           // does not resize as the filter narrows.
           rows = React.createElement('div', { className: 'dsh-remote-list' },
+            listHead,
             React.createElement('div', { className: 'dsh-remote-empty' },
               filter.trim() ? t('filterNone', { query: filter.trim() }) : t('emptyDir')));
         } else {
-          rows = React.createElement('div', { className: 'dsh-remote-list' }, visible.map(function (entry) {
-            var isDir = entry.type === 'dir';
-            var inner = isDir
-              ? React.createElement(React.Fragment, null,
-                  React.createElement(IconFolderCloseRegular, { size: 14 }),
-                  React.createElement('span', { className: 'dsh-remote-row-name' }, entry.name))
-              : React.createElement('span', { className: 'dsh-remote-row-name dsh-remote-row-file' }, entry.name);
-            return React.createElement(isDir ? 'button' : 'div', {
-              key: entry.name,
-              type: isDir ? 'button' : undefined,
-              className: 'dsh-remote-row' + (isDir ? '' : ' dsh-remote-row-file'),
-              disabled: isDir ? (loading || adopting || busy) : undefined,
-              onClick: isDir ? function () { enterDir(entry); } : undefined,
-              title: entry.name + (entry.size !== undefined ? ' · ' + entry.size + ' B' : '')
-            }, inner);
-          }));
+          rows = React.createElement('div', { className: 'dsh-remote-list' },
+            listHead,
+            newFolderEntry,
+            visible.map(function (entry) {
+              var isDir = entry.type === 'dir';
+              var nameCell = React.createElement('span', { className: 'dsh-remote-row-name' },
+                isDir ? React.createElement(IconFolderCloseRegular, { size: 14 }) : null,
+                React.createElement('span', { className: 'dsh-remote-row-label' }, entry.name));
+              var time = remoteColumnTime(entry.mtime) || '—';
+              var permissions = remoteNumericPermissions(entry) || '—';
+              var owner = remoteOwnerName(entry);
+              return React.createElement(isDir ? 'button' : 'div', {
+                key: entry.name,
+                type: isDir ? 'button' : undefined,
+                className: 'dsh-remote-row dsh-remote-row-withmeta' + (isDir ? '' : ' dsh-remote-row-file'),
+                disabled: isDir ? (loading || adopting || busy) : undefined,
+                onClick: isDir ? function () { enterDir(entry); } : undefined,
+                title: [entry.name, remoteMtimeText(entry.mtime), permissions, owner].filter(Boolean).join('\n')
+              },
+                nameCell,
+                React.createElement('span', { className: 'dsh-remote-row-meta' }, time),
+                React.createElement('span', { className: 'dsh-remote-row-meta' }, permissions),
+                React.createElement('span', { className: 'dsh-remote-row-meta' }, owner));
+            })
+          );
         }
-        var curHostTitle = '';
+        var curHostLabel = '';
         for (var ci = 0; ci < hosts.length; ci++) {
-          if (String(hosts[ci].id) === String(hostId)) { curHostTitle = hosts[ci].title; break; }
+          if (String(hosts[ci].id) === String(hostId)) { curHostLabel = hosts[ci].triggerLabel || hosts[ci].title; break; }
         }
         // Host switcher: when more than one host is configured show a SelectMenu so the
         // user can switch hosts mid-browse (re-browses the newly chosen host). A single
         // host stays a static pill as the "current host" label.
         var hostSwitcher;
         if (hosts.length > 1) {
-          var switchOptions = hosts.map(function (h) { return { value: h.id, label: h.title }; });
+          var switchOptions = hosts.map(function (h) { return { value: h.id, label: hostOptionLabel(h), triggerLabel: h.triggerLabel }; });
           hostSwitcher = React.createElement('div', { className: 'dsh-remote-hostswitch' },
             React.createElement(SelectMenu, {
               value: hostId,
@@ -11790,15 +12034,11 @@ window.__ModuleLoader__.load({
               onChange: function (id) { selectHost(id); }
             })
           );
+        } else if (curHostLabel) {
+          hostSwitcher = React.createElement(Pill, { active: true, className: 'dsh-remote-hostpill', title: curHostLabel }, curHostLabel);
         } else {
-          hostSwitcher = curHostTitle ? React.createElement(Pill, { active: true, className: 'dsh-remote-hostpill' }, curHostTitle) : null;
+          hostSwitcher = React.createElement('span', { className: 'dsh-remote-hint' }, t('hostPh'));
         }
-        var pathBar = React.createElement('div', { className: 'dsh-remote-pathbar' },
-          hostSwitcher,
-          React.createElement('span', { className: 'dsh-remote-path', title: cwd }, cwd),
-          React.createElement(Button, { variant: 'ghost', size: 'sm', disabled: loading || adopting, onClick: goHome }, t('home')),
-          React.createElement(Button, { variant: 'ghost', size: 'sm', disabled: stack.length === 0 || loading || adopting, onClick: goBack }, t('back'))
-        );
         var errorNode = error ? React.createElement(StatusNote, {
           state: 'error',
           text: error,
@@ -11809,6 +12049,7 @@ window.__ModuleLoader__.load({
         // opens the first matching folder. The input is disabled while a listing or
         // adopt is in flight so keystrokes never race a navigation.
         var filterInput = React.createElement('div', { className: 'dsh-remote-filter' },
+          React.createElement('span', { className: 'dsh-remote-filter-icon' }, React.createElement(IconSearchOutlineRegular, { size: 13 })),
           React.createElement('input', {
             ref: filterRef,
             type: 'text',
@@ -11830,26 +12071,50 @@ window.__ModuleLoader__.load({
               event.preventDefault();
               enterDir(target);
             }
-          })
+          }),
+          filter ? React.createElement('button', {
+            type: 'button', className: 'dsh-remote-filter-clear', title: t('filterClear'), 'aria-label': t('filterClear'),
+            onClick: function () { setFilter(''); if (filterRef.current && filterRef.current.focus) filterRef.current.focus(); }
+          }, React.createElement(IconCloseOutlineRegular, { size: 12 })) : null
+        );
+        var hostHeader = React.createElement('div', { className: 'dsh-remote-header' },
+          React.createElement('div', { className: 'dsh-remote-hostbar' },
+            React.createElement('span', { className: 'dsh-remote-hosticon' }, React.createElement(IconServerGlyphSmall, { size: 14 })),
+            React.createElement('div', { className: 'dsh-remote-hostcontrol' }, hostSwitcher)
+          ),
+          React.createElement('div', { className: 'dsh-remote-navbar' },
+            React.createElement('button', {
+              type: 'button', className: 'dsh-remote-back',
+              disabled: stack.length === 0 || loading || adopting,
+              onClick: goBack, title: t('back'), 'aria-label': t('back')
+            },
+              React.createElement(IconChevronLeftOutlineRegular, { size: 13 }),
+              React.createElement('span', null, t('back'))),
+            React.createElement('span', { className: 'dsh-remote-path', title: cwd }, cwd),
+            React.createElement(Button, { variant: 'ghost', size: 'sm', disabled: loading || adopting, onClick: goHome, title: t('home') }, t('home'))
+          ),
+          filterInput
         );
         body = React.createElement('div', { className: 'dsh-remote-browse' },
-          pathBar,
-          // Capability hint: a small line during directory browsing (falls back to
-          // hostId when the host title is missing); reuses the .dsh-remote-hint style
-          // (--dsw-alias-label-tertiary).
-          React.createElement('div', { className: 'dsh-remote-hint' }, t('capHint', { host: curHostTitle || hostId })),
-          filterInput,
+          hostHeader,
           rows,
           loading ? React.createElement('div', { className: 'dsh-remote-hint' }, t('loading')) : null,
           errorNode,
-          React.createElement('div', { className: 'dsh-remote-actions' },
-            React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy || adopting, onClick: props.onCancel }, t('cancel')),
-            React.createElement(Button, {
-              variant: 'primary',
-              size: 'sm',
-              disabled: !cwd || loading || busy || adopting,
-              onClick: adopt
-            }, adopting ? t('using') : t('use'))
+          React.createElement('div', { className: 'dsh-remote-footer' },
+            !newFolder ? React.createElement(Button, {
+              variant: 'outline', size: 'sm', disabled: !cwd || loading || adopting || busy || newFolderBusy,
+              icon: React.createElement(IconPlusOutlineRegular, { size: 13 }),
+              onClick: toggleNewFolder
+            }, t('local.newFolder')) : null,
+            React.createElement('div', { className: 'dsh-remote-actions' },
+              React.createElement(Button, { variant: 'outline', size: 'sm', disabled: busy || adopting, onClick: props.onCancel }, t('cancel')),
+              React.createElement(Button, {
+                variant: 'primary',
+                size: 'sm',
+                disabled: !cwd || loading || busy || adopting,
+                onClick: adopt
+              }, adopting ? t('using') : t('use'))
+            )
           )
         );
       }
@@ -11994,6 +12259,7 @@ window.__ModuleLoader__.load({
           adoptingRef: adoptingRef,
           listHosts: props.listHosts,
           listRemoteDir: props.listRemoteDir,
+          mkdirRemotePath: props.mkdirRemotePath,
           resolveRemoteHome: props.resolveRemoteHome,
           createPlaceholder: props.createPlaceholder,
           trustHostKey: props.trustHostKey,
@@ -12021,6 +12287,12 @@ window.__ModuleLoader__.load({
         description: t('intro'),
         className: 'dsh-remote-dialog',
         children: React.createElement('div', { className: 'dsh-flow' },
+          React.createElement('div', { className: 'dsh-remote-scope' },
+            React.createElement('span', null, t('scopeA')),
+            React.createElement('strong', null, t('scopeRemote')),
+            React.createElement('span', null, t('scopeB')),
+            React.createElement('strong', null, t('scopeLocal')),
+            React.createElement('span', null, t('scopeC'))),
           tabBar,
           body)
       });
@@ -14261,6 +14533,7 @@ window.__ModuleLoader__.load({
         return {
           listHosts: remoteCall('listHosts'),
           listRemoteDir: remoteCall('listRemoteDir'),
+          mkdirRemotePath: remoteCall('mkdirRemotePath'),
           resolveRemoteHome: remoteCall('resolveRemoteHome'),
           createPlaceholder: remoteCall('createPlaceholder'),
           trustHostKey: remoteCall('trustHostKey'),
@@ -14351,6 +14624,7 @@ window.__ModuleLoader__.load({
       operationFailureCopy: operationFailureCopy,
       operationLabel: operationLabel,
       remoteOwnerName: remoteOwnerName,
+      remoteNumericPermissions: remoteNumericPermissions,
       remoteOctalMode: remoteOctalMode,
       rfPreviewFailureKind: rfPreviewFailureKind,
       remoteMediaMime: remoteMediaMime,
@@ -14363,6 +14637,7 @@ window.__ModuleLoader__.load({
       RemoteWorkspaceHeader: RemoteWorkspaceHeader,
       remoteEntryIcon: remoteEntryIcon,
       connectionTestSteps: connectionTestSteps,
+      remoteHostPickerLabel: remoteHostPickerLabel,
     };
 
     return { apply: apply, inject: inject, __internals: __internals };

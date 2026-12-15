@@ -1327,3 +1327,91 @@ test('a missing conversation or scope and unsafe paths simply refuse', () => {
   const ctx = referenceCtx({});
   assert.equal(internals.rwReferenceFileInChat(ctx, (key) => key, 's1', REFERENCE_WORKSPACE, 'a"b', false), false);
 });
+
+test('plugin dialog widths survive DSH 0.3 modal defaults', () => {
+  assert.match(code, /\.dsh-remote-dialog\.dsh-remote-dialog\{width:min\(520px,100%\)/);
+  assert.match(code, /\.tkx-dialog\.tkx-dialog\.tkx-editor-dialog\{width:min\(660px,100%\)\}/);
+});
+
+test('directory picker host labels include the full folder path', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const folders = {
+    customer: { id: 'customer', name: '客户A' },
+    database: { id: 'database', name: '数据库', parentId: 'customer' },
+  };
+  const nested = internals.remoteHostPickerLabel({ id: 'h1', name: 'prod', folderId: 'database' }, folders);
+  assert.equal(nested.title, 'prod');
+  assert.equal(nested.folder, '客户A / 数据库');
+  assert.equal(nested.label, 'prod · 客户A / 数据库');
+  const root = internals.remoteHostPickerLabel({ id: 'h2', name: 'dev' }, folders);
+  assert.equal(root.folder, '');
+  assert.equal(root.label, 'dev');
+  assert.match(code, /dsh-remote-host-option-folder/);
+  assert.match(code, /triggerLabel/);
+});
+
+test('directory picker browse uses the folder-aware current host label', () => {
+  assert.equal(code.includes('curHostTitle'), false);
+});
+
+test('cancelling the native folder picker keeps the workspace directory dialog open', () => {
+  const fire = code.slice(code.indexOf('function fireNativePick'), code.indexOf('function enterNativeMode'));
+  assert.match(fire, /setNativeCancelled\(true\)/);
+  assert.equal(/onCancel\(\)/.test(fire), false);
+  assert.match(code, /nativeCancelled \? t\('local\.nativeAgain'\) : t\('local\.nativePick'\)/);
+});
+
+test('the native local-folder fallback uses a compact empty-state card', () => {
+  assert.match(code, /dsh-remote-browse is-native/);
+  assert.match(code, /dsh-remote-native-title/);
+  assert.match(code, /local\.nativeTitle/);
+  assert.match(code, /\.dsh-remote-browse\.is-native\{min-height:0\}/);
+});
+
+test('remote directory picker separates host, path, filter and actions', () => {
+  assert.match(code, /dsh-remote-header/);
+  assert.match(code, /dsh-remote-hostcontrol/);
+  assert.match(code, /dsh-remote-navbar/);
+  assert.equal(code.includes('dsh-remote-infotip'), false);
+  assert.match(code, /dsh-remote-filter-clear/);
+  assert.match(code, /dsh-remote-footer/);
+});
+
+test('the remote back control has no horizontal inset before its icon', () => {
+  assert.match(code, /\.dsh-remote-back\{[^}]*padding:0/);
+  assert.match(code, /className: 'dsh-remote-back'/);
+});
+
+test('remote directory list shows metadata columns and can create folders', () => {
+  assert.match(code, /dsh-remote-list-head\{position:sticky/);
+  assert.match(code, /dsh-remote-row-meta/);
+  assert.match(code, /remoteColumnTime\(entry\.mtime\)/);
+  assert.match(code, /remoteNumericPermissions\(entry\)/);
+  assert.match(code, /remoteOwnerName\(entry\)/);
+  assert.match(code, /call\('mkdirRemotePath'/);
+  assert.match(code, /local\.newFolder/);
+});
+
+test('remote numeric permissions keep special bits', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.equal(internals.remoteNumericPermissions({ mode: 0o100755 }), '755');
+  assert.equal(internals.remoteNumericPermissions({ mode: 0o104755 }), '4755');
+  assert.equal(internals.remoteNumericPermissions({ permissions: '-rw-r--r--' }), '644');
+  assert.equal(internals.remoteNumericPermissions({ permissions: 'drwxr-sr-x' }), '2755');
+});
+
+test('the right-side SFTP panel keeps its own column labels', () => {
+  assert.match(code, /column\('name', t\('remoteFiles\.colName'\), t\('remoteFiles\.sortByName'\)\)/);
+  assert.match(code, /column\('mtime', t\('remoteFiles\.colModified'\), t\('remoteFiles\.sortByMtime'\)\)/);
+  assert.match(code, /t\('remoteFiles\.colPermissions'\)/);
+  assert.match(code, /t\('remoteFiles\.colOwner'\)/);
+  assert.match(code, /t\('colName'\)/);
+});
+
+test('the workspace directory dialog highlights where commands, skills and MCP run', () => {
+  assert.match(code, /dsh-remote-scope/);
+  assert.match(code, /\.dsh-remote-scope strong\{font-weight:600/);
+  assert.match(code, /React\.createElement\('strong', null, t\('scopeRemote'\)\)/);
+  assert.match(code, /React\.createElement\('strong', null, t\('scopeLocal'\)\)/);
+  assert.equal(code.includes('dsh-remote-infotip'), false);
+});
