@@ -477,3 +477,42 @@ test('testConnection skips the SFTP subsystem probe when probeSftp is false', as
     SshConn.prototype.sftp = original.sftp;
   }
 });
+
+test('ProxyJump takes precedence over ProxyCommand in the pool transport', async () => {
+  const jump = { id: 'jump', host: 'jump.example', port: 22, user: 'ops', auth: { type: 'key' } };
+  const pool = new SshPool({ getHost: (id) => (id === 'jump' ? jump : undefined) });
+  const forwarded = [];
+  const jumpConn = {
+    _dead: false,
+    lastUsed: Date.now(),
+    isJump: false,
+    connect: async () => jumpConn,
+    client: {
+      forwardOut: (localHost, localPort, targetHost, targetPort, callback) => {
+        forwarded.push([targetHost, targetPort]);
+        callback(null, { stream: true });
+      },
+    },
+  };
+  pool.conns.set('jump', jumpConn);
+
+  const factory = await pool._sock({
+    id: 'target', host: 'target.example', port: 2222, user: 'dev',
+    proxyJump: 'jump', proxyCommand: 'exit 99',
+  }, new Set(['target']));
+  assert.equal(typeof factory, 'function');
+  assert.deepEqual(await factory(), { stream: true });
+  assert.deepEqual(forwarded, [['target.example', 2222]]);
+  assert.equal(jumpConn.isJump, true);
+});
+
+test('a configured but missing jump host is an error, never a ProxyCommand fallback', async () => {
+  const pool = new SshPool({ getHost: () => undefined });
+  await assert.rejects(
+    () => pool._sock({
+      id: 'target', host: 'target.example', port: 22, user: 'dev',
+      proxyJump: 'missing', proxyCommand: 'echo should-not-run',
+    }, new Set(['target'])),
+    (error) => error instanceof SshError && error.stage === 'proxy-jump' && /not configured/.test(error.message),
+  );
+});

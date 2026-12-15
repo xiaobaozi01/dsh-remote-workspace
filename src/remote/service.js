@@ -77,6 +77,28 @@ async function acquireStoredOrHostKeyUnknown(acquireFn, id) {
 }
 
 /**
+ * The connection-affecting fields of a stored HostConfig. A change in any of
+ * them means pooled connections built from the old record are stale.
+ */
+function connectionShape(host) {
+  const h = host && typeof host === 'object' ? host : {};
+  const auth = h.auth && typeof h.auth === 'object' ? h.auth : {};
+  return JSON.stringify([
+    String(h.host ?? ''),
+    Number(h.port ?? 22) || 22,
+    String(h.user ?? ''),
+    String(auth.type ?? ''),
+    String(auth.privateKeyPath ?? ''),
+    String(auth.password ?? ''),
+    String(h.knownHostsPath ?? ''),
+    String(h.proxyJump ?? ''),
+    String(h.proxyCommand ?? ''),
+    Number(h.connectTimeoutMs ?? 0),
+    Number(h.keepaliveIntervalMs ?? 0),
+  ]);
+}
+
+/**
  * True when a stored title is one of the shapes this plugin auto-generated for a
  * placeholder workspace and can therefore be safely rewritten: the base64
  * segment, "basename · host" (older), or "host / basename" (previous). A title a
@@ -547,6 +569,52 @@ export class SshRemoteService extends Service {
   }
 
   /**
+   * Drop pooled connections whose transport was built from a changed or deleted
+   * host: the host itself and every host whose ProxyJump chain reaches it
+   * (transitively). Their stored config changed, so an open SshConn (or a
+   * tunnel through an open jump host) would keep using the old endpoint/auth
+   * until it happened to die. Also clear the short-lived presence/capability
+   * caches so the UI re-probes the new topology. Failures are non-fatal: the
+   * store write already succeeded and a later operation reconnects anyway.
+   */
+  async _invalidateHostConnections(hostId) {
+    const id = String(hostId ?? '');
+    if (!id) return;
+    let hosts = {};
+    try {
+      hosts = this.readState().hosts || {};
+    } catch {
+      hosts = {};
+    }
+    const affected = new Set([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const [candidateId, host] of Object.entries(hosts)) {
+        if (affected.has(candidateId)) continue;
+        const jump = host && typeof host.proxyJump === 'string' ? host.proxyJump.trim() : '';
+        if (jump && affected.has(jump)) {
+          affected.add(candidateId);
+          grew = true;
+        }
+      }
+    }
+    for (const affectedId of affected) {
+      try { this.presenceCache?.delete?.(affectedId); } catch { /* cache only */ }
+      try { this.capabilityCache?.delete?.(affectedId); } catch { /* cache only */ }
+    }
+    const pool = this.sshPool;
+    if (!pool || typeof pool.invalidate !== 'function') return;
+    await Promise.all([...affected].map((affectedId) => {
+      try {
+        return Promise.resolve(pool.invalidate(affectedId)).catch(() => {});
+      } catch {
+        return undefined;
+      }
+    }));
+  }
+
+  /**
    * Create or update one host. Positional wire args (Typert dispatch order):
    *   id     the host id the entry is written under (authoritative).
    *   patch  the form HostConfig (auth.password present ONLY when the user
@@ -574,6 +642,12 @@ export class SshRemoteService extends Service {
     } catch (error) {
       throw this.wrapWriteError(error, '保存主机');
     }
+    // Renames/folder moves do not change how a connection is built; tearing
+    // down live sessions for them would only surprise the user. Everything
+    // else (endpoint, auth, transport, timeouts) must take effect immediately.
+    if (!current || connectionShape(current) !== connectionShape(next)) {
+      await this._invalidateHostConnections(hostId);
+    }
     return { ok: true };
   }
 
@@ -593,6 +667,9 @@ export class SshRemoteService extends Service {
     } catch (error) {
       throw this.wrapWriteError(error, '删除主机');
     }
+    // Dependents still reference the removed id; drop their pooled tunnels so
+    // the next operation reports the missing jump host instead of reusing it.
+    await this._invalidateHostConnections(hostId);
     return { ok: true };
   }
 

@@ -80,6 +80,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:jump-e2e": "node test/jump-e2e.mjs",
     "selfcheck": "node scripts/client-selfcheck.mjs",
     "prepack": "node scripts/client-selfcheck.mjs"
   },

@@ -248,6 +248,33 @@ test('installTerminal keeps the local ssh path when the lookup itself is inconcl
   assert.equal(spawned, 1);
 });
 
+test('a ProxyJump host uses the ssh2 terminal even when local ssh is available', async () => {
+  const clients = installFakeSsh();
+  const root = mapRemoteToLocal('host-1', '/srv/app');
+  const lookups = [];
+  const openSsh = [];
+  const sockCalls = [];
+  const subprocess = {
+    async resolveExecutable(command) { lookups.push(command); return '/usr/bin/ssh'; },
+    async spawnTerminal(spec) { openSsh.push(spec); return { done: Promise.resolve({ exitCode: 0 }) }; },
+  };
+  const target = hostConfig({ proxyJump: 'jump-1' });
+  const jump = hostConfig({ id: 'jump-1', host: '10.0.0.2', auth: { type: 'key', privateKeyPath: '/tmp/jump-key' } });
+  installTerminal(subprocess, {
+    getHost: (id) => (id === 'jump-1' ? jump : target),
+    sockFor: async (cfg) => { sockCalls.push(cfg); return undefined; },
+  });
+  const handle = await subprocess.spawnTerminal({ cwd: root, cols: 80, rows: 24 });
+  assert.equal(handle[SSH2_TERMINAL], true);
+  assert.equal(lookups.length, 0);
+  assert.equal(openSsh.length, 0);
+  await waitFor(() => sockCalls.length === 1, 'pool jump transport lookup');
+  assert.equal(sockCalls[0].proxyJump, 'jump-1');
+  const client = await waitFor(() => clients.at(-1) || null, 'ssh2 client');
+  await waitFor(() => client.channel, 'PTY channel');
+  await handle.terminate();
+});
+
 test('local terminals delegate untouched and never consult the executable lookup', async () => {
   const clients = installFakeSsh();
   let lookups = 0;

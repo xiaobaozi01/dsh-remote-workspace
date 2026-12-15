@@ -894,6 +894,69 @@ test('saveHost clears a stored jump host / ProxyCommand when the form sends them
   ctx.dispose?.();
 });
 
+test('saveHost invalidates the edited host and every ProxyJump dependent', async () => {
+  const table = makeHostsTable({
+    jump: { id: 'jump', name: 'jump', host: 'jump-old', port: 22, user: 'u', auth: { type: 'key' } },
+    mid: { id: 'mid', name: 'mid', host: 'mid', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'jump' },
+    target: { id: 'target', name: 'target', host: 'target', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'mid' },
+    other: { id: 'other', name: 'other', host: 'other', port: 22, user: 'u', auth: { type: 'key' } },
+  });
+  const invalidated = [];
+  const pool = {
+    testConnection: async () => ({ ok: false, error: 'x' }),
+    invalidate: async (id) => { invalidated.push(id); },
+  };
+  const { ctx, svc } = makeService(pool, table);
+  await svc.saveHost('jump', {
+    id: 'jump', name: 'jump', host: 'jump-new', port: 22, user: 'u', auth: { type: 'key' },
+  }, 0);
+  assert.deepEqual(invalidated.sort(), ['jump', 'mid', 'target']);
+  ctx.dispose?.();
+});
+
+test('saveHost does not tear down sessions for a rename or folder-only change', async () => {
+  const table = makeHostsTable({
+    jump: { id: 'jump', name: 'jump', host: 'jump-old', port: 22, user: 'u', auth: { type: 'key' } },
+    target: { id: 'target', name: 'target', host: 'target', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'jump' },
+  });
+  const invalidated = [];
+  const { ctx, svc } = makeService({ invalidate: async (id) => { invalidated.push(id); } }, table);
+  await svc.saveHost('jump', {
+    id: 'jump', name: 'renamed', host: 'jump-old', port: 22, user: 'u', auth: { type: 'key' },
+  }, 0);
+  assert.deepEqual(invalidated, []);
+  ctx.dispose?.();
+});
+
+test('saveHost invalidates dependents when a target changes its jump host', async () => {
+  const table = makeHostsTable({
+    jump: { id: 'jump', name: 'jump', host: 'jump', port: 22, user: 'u', auth: { type: 'key' } },
+    target: { id: 'target', name: 'target', host: 'target', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'jump' },
+    leaf: { id: 'leaf', name: 'leaf', host: 'leaf', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'target' },
+  });
+  const invalidated = [];
+  const { ctx, svc } = makeService({ invalidate: async (id) => { invalidated.push(id); } }, table);
+  await svc.saveHost('target', {
+    id: 'target', name: 'target', host: 'target', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: '',
+  }, 0);
+  assert.deepEqual(invalidated.sort(), ['leaf', 'target']);
+  ctx.dispose?.();
+});
+
+test('deleteHost invalidates the removed host and its transitive jump dependents', async () => {
+  const table = makeHostsTable({
+    jump: { id: 'jump', name: 'jump', host: 'jump', port: 22, user: 'u', auth: { type: 'key' } },
+    mid: { id: 'mid', name: 'mid', host: 'mid', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'jump' },
+    target: { id: 'target', name: 'target', host: 'target', port: 22, user: 'u', auth: { type: 'key' }, proxyJump: 'mid' },
+    other: { id: 'other', name: 'other', host: 'other', port: 22, user: 'u', auth: { type: 'key' } },
+  });
+  const invalidated = [];
+  const { ctx, svc } = makeService({ invalidate: async (id) => { invalidated.push(id); } }, table);
+  await svc.deleteHost('jump', 0);
+  assert.deepEqual(invalidated.sort(), ['jump', 'mid', 'target']);
+  ctx.dispose?.();
+});
+
 test('testConnection forwards the jump host to the pool (settings test follows the chain)', async () => {
   const ctx = new Context();
   const calls = [];

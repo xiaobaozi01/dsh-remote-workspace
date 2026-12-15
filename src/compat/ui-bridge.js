@@ -13,8 +13,9 @@
 //     → when the requested cwd is a placeholder, the local PTY runs
 //       `ssh -tt <host> '<cd into remote>; exec bash -l (or sh -l)'` instead of
 //       a local shell, so resize/scrollback/input all keep working through the
-//       official terminal implementation. When no local `ssh` exists, terminal.js
-//       opens the same shell over ssh2.
+//       official terminal implementation. Hosts with a ProxyJump chain, and
+//       machines without a local `ssh`, open the same shell over ssh2
+//       (terminal.js), which authenticates every jump hop from its stored host config.
 //
 // Everything is additive: without a remote workspace both services behave
 // exactly as before.
@@ -125,13 +126,14 @@ export function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\\''") + "'";
 }
 
-/** argv for an interactive SSH shell that lands in `remoteCwd`. */
-export function sshTerminalArgv(host, remoteCwd, jumpHosts = [], executable = 'ssh') {
+/**
+ * argv for an interactive SSH shell that lands in `remoteCwd`.
+ * Hosts with ProxyJump are not handled here: they use the ssh2 terminal, which
+ * authenticates every hop from its stored HostConfig (see spawnRemoteTerminal).
+ */
+export function sshTerminalArgv(host, remoteCwd, executable = 'ssh') {
   const args = [executable, '-tt'];
-  if (Array.isArray(jumpHosts) && jumpHosts.length > 0) {
-    args.push('-J', jumpHosts.map((jump) => String(jump.user) + '@' + String(jump.host)
-      + (jump.port && jump.port !== 22 ? ':' + jump.port : '')).join(','));
-  } else if (host.proxyCommand) {
+  if (host.proxyCommand) {
     // ssh expands %h/%p/%r in ProxyCommand itself.
     args.push('-o', 'ProxyCommand=' + String(host.proxyCommand));
   }
@@ -470,21 +472,6 @@ export function installRemoteFs(service, pool, scope) {
   return service;
 }
 
-/** Walk proxyJump references from the target upward (cycle-safe), nearest hop first. */
-export function jumpChain(getHost, host) {
-  const chain = [];
-  const seen = new Set([host?.id]);
-  let current = host;
-  while (current && current.proxyJump && !seen.has(current.proxyJump)) {
-    const next = getHost(current.proxyJump);
-    if (!next) break;
-    seen.add(next.id);
-    chain.push(next);
-    current = next;
-  }
-  return chain;
-}
-
 /**
  * One upcoming terminal allocation may declare the remote directory it must start
  * in. DSH creates the terminal at the Session workspace root, so a subdirectory
@@ -588,13 +575,38 @@ export function installTerminal(subprocess, pool, options = {}) {
 }
 
 /**
- * Choose the terminal transport through the DSH executable lookup.
- * A completed lookup miss means the machine running DSH has no OpenSSH client,
- * so the interactive shell runs over ssh2. A hit — or an unavailable /
- * inconclusive lookup API (older DSH, unexpected lookup error) — keeps the
- * existing local `ssh -tt` behaviour rather than silently switching transports.
+ * Choose the terminal transport.
+ *
+ * A host with a jump chain (ProxyJump) always runs over ssh2: the chain is
+ * authenticated from each hop's stored HostConfig (password, private key or
+ * agent) and may itself contain jumps or ProxyCommand, none of which a local
+ * `ssh -J user@host` line can reproduce. ssh2 uses the same pool transport as
+ * files, tools and the connection test, so topology and credentials agree.
+ *
+ * Otherwise the DSH executable lookup decides: a completed lookup miss means
+ * the machine running DSH has no OpenSSH client, so the interactive shell runs
+ * over ssh2. A hit — or an unavailable / inconclusive lookup API (older DSH,
+ * unexpected lookup error) — keeps the existing local `ssh -tt` behaviour
+ * rather than silently switching transports.
  */
 async function spawnRemoteTerminal({ state, original, spec, target, host, remoteCwd }) {
+  if (String(host.proxyJump ?? '').trim() !== '') {
+    try {
+      state.logger?.info?.('[dsh-remote-workspace] jump host configured; using the ssh2 terminal transport for '
+        + String(host.user || '') + '@' + String(host.host || ''));
+    } catch { /* logging is best effort */ }
+    return createSsh2Terminal({
+      pool: state.pool,
+      host,
+      hostId: target.hostId,
+      remoteCwd,
+      cols: spec?.cols,
+      rows: spec?.rows,
+      term: spec?.terminalType,
+      signal: spec?.signal,
+      logger: state.logger,
+    });
+  }
   // The lookup must use the terminal's own environment: the OpenSSH process is
   // spawned with `spec.env` layered over the provider base, so a host PATH that
   // finds ssh must not override a terminal PATH that does not.
@@ -638,9 +650,8 @@ function spawnOpenSshTerminal({ state, original, spec, host, remoteCwd, executab
   };
   let spawned;
   try {
-    const jumpHosts = jumpChain((id) => state.pool.getHost(id), host);
     // Keep the resolved path as one argv entry. ConPTY cannot expand a bare `ssh` to `ssh.exe`.
-    const sshArgv = sshTerminalArgv(host, remoteCwd, jumpHosts, executable);
+    const sshArgv = sshTerminalArgv(host, remoteCwd, executable);
     // Preserve the POSIX env wrapper for providers that scrub the environment.
     // On Windows DSH materializes the explicit env overrides for ssh.exe.
     const argv = askpass && process.platform !== 'win32'

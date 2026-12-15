@@ -1,13 +1,17 @@
 // dsh-remote-workspace — ssh2 fallback for the interactive terminal.
 //
 // The native terminal panel normally runs a local `ssh -tt` process. That needs
-// an OpenSSH client on the machine running DSH. When the DSH executable lookup
-// (`subprocess.resolveExecutable`) cannot find `ssh`, this module opens the same
-// interactive shell over ssh2 and exposes it as a DSH `SubprocessTerminalHandle`
-// (output / done / write / resize / inspect* / signal* / terminate), so the
-// official right-sidebar terminal renders it unchanged:
+// an OpenSSH client on the machine running DSH. A host with a ProxyJump chain
+// uses this module regardless (the per-hop stored auth/topology cannot be
+// expressed by the local ssh command line). When the DSH executable lookup
+// (`subprocess.resolveExecutable`) cannot find `ssh`, this module also opens
+// the interactive shell over ssh2 and exposes it as a DSH
+// `SubprocessTerminalHandle` (output / done / write / resize / inspect* /
+// signal* / terminate), so the official right-sidebar terminal renders it
+// unchanged:
 //
 //   subprocess.spawnTerminal (remote placeholder cwd)
+//     -> host has proxyJump -> createSsh2Terminal(...) here
 //     -> detectSshAvailability(subprocess, spec.env)   (DSH executable lookup)
 //        found    -> the existing local `ssh -tt` bridge (ui-bridge.js)
 //        missing  -> createSsh2Terminal(...) here
@@ -128,7 +132,7 @@ export function formatSshTerminalError(reason, host = {}) {
   if (stage === HOST_KEY_UNKNOWN_STAGE) {
     const fingerprint = error && error.fingerprint ? ' Fingerprint ' + String(error.fingerprint) + '.' : '';
     return 'SSH host key is not trusted for ' + label + ': ' + detail + '.' + fingerprint
-      + ' Add this host key to known_hosts (for example by connecting once with ssh) and open the terminal again.';
+      + ' Add this host key to known_hosts (for example by connecting once with ssh, or trust it with Test connection in SSH Connections) and open the terminal again.';
   }
   if (stage === 'verify-host-key') {
     return 'SSH host key verification failed for ' + label + ': ' + detail

@@ -1141,14 +1141,17 @@ export class SshPool {
       : SFTP_PROBE_TIMEOUT_MS;
   }
 
-  /** Build the transport factory for one host: ProxyCommand process, jump tunnel, or direct. */
+  /** Build the transport factory for one host: jump tunnel, ProxyCommand process, or direct. */
   async _sock(cfg, seen) {
-    if (cfg.proxyCommand) {
+    // ProxyJump wins when both are configured, matching the editor hint and the
+    // terminal path. A ProxyCommand imported from ssh_config must not silently
+    // override a jump host the user picked in the connection manager.
+    if (!cfg.proxyJump) {
+      if (!cfg.proxyCommand) return undefined;
       // Same trust model as OpenSSH: the command comes from the user's own host
       // configuration and runs through /bin/sh on this machine.
       return async () => spawnProxyCommand(cfg);
     }
-    if (!cfg.proxyJump) return undefined;
     const jumpCfg = this.getHost(cfg.proxyJump);
     if (!jumpCfg) throw new SshError({ hostId: cfg.id ?? '', stage: 'proxy-jump', message: 'ProxyJump host "' + cfg.proxyJump + '" is not configured' });
     const jumpConn = await this._acquire(jumpCfg, seen);

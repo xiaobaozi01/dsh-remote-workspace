@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import { remoteTarget, entryType, versionOf, pageOf, sshTerminalArgv, shellQuote, uniqueUploadName, remoteTextWindow, jumpChain, installTerminal, installTerminalLabels, installWorkspaceFiles, installRemoteFs, queueTerminalCwd, clearTerminalCwd, takeQueuedTerminalCwd } from '../src/compat/ui-bridge.js';
+import { remoteTarget, entryType, versionOf, pageOf, sshTerminalArgv, shellQuote, uniqueUploadName, remoteTextWindow, installTerminal, installTerminalLabels, installWorkspaceFiles, installRemoteFs, queueTerminalCwd, clearTerminalCwd, takeQueuedTerminalCwd } from '../src/compat/ui-bridge.js';
 import { defaultIdentity, expandProxyCommand } from '../src/ssh/pool.js';
 import { existsSync, promises as fsp } from 'node:fs';
 import { mapRemoteToLocal, encodeRemotePath } from '../src/workspace/router.js';
@@ -264,24 +264,12 @@ test('defaultIdentity prefers ed25519, then ecdsa, then rsa', async () => {
   }
 });
 
-test('jumpChain is nearest-first and cycle-safe', () => {
-  const hosts = {
-    a: { id: 'a', proxyJump: 'b' },
-    b: { id: 'b', proxyJump: 'c' },
-    c: { id: 'c', proxyJump: 'a' },
-  };
-  assert.deepEqual(jumpChain((id) => hosts[id], hosts.a).map((h) => h.id), ['b', 'c']);
-  assert.deepEqual(jumpChain(() => undefined, hosts.a), []);
-  assert.deepEqual(jumpChain((id) => hosts[id], { id: 'solo' }), []);
-});
-
-test('sshTerminalArgv adds a -J chain before the target', () => {
+test('sshTerminalArgv never builds a -J chain; jump hosts use the ssh2 terminal', () => {
   const argv = sshTerminalArgv(
-    { host: 'target', port: 22, user: 'dev', auth: { type: 'key' } },
+    { host: 'target', port: 22, user: 'dev', auth: { type: 'key' }, proxyJump: 'jump-1' },
     '/srv/app',
-    [{ host: 'jump1', port: 2222, user: 'ops' }, { host: 'jump2', port: 22, user: 'ops' }],
   );
-  assert.deepEqual(argv.slice(argv.indexOf('-J'), argv.indexOf('-J') + 2), ['-J', 'ops@jump1:2222,ops@jump2']);
+  assert.equal(argv.includes('-J'), false);
   assert.ok(argv.includes('dev@target'));
 });
 
@@ -290,7 +278,7 @@ test('expandProxyCommand substitutes %h/%p/%r and leaves %% alone', () => {
   assert.equal(expandProxyCommand('echo 100%%', { host: 'h', port: 22, user: 'u' }), 'echo 100%');
 });
 
-test('sshTerminalArgv passes ProxyCommand through when there is no jump chain', () => {
+test('sshTerminalArgv passes ProxyCommand through for a ProxyCommand host', () => {
   const argv = sshTerminalArgv(
     { host: 'target', port: 22, user: 'dev', auth: { type: 'key' }, proxyCommand: 'ssh -W %h:%p bastion' },
     '/srv/app',
