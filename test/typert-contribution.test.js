@@ -12,6 +12,7 @@ import {
   WORKSPACE_INFO_ENDPOINT, READ_REMOTE_TEXT_ENDPOINT,
   LIST_REMOTE_DIR_ENDPOINT, SEARCH_REMOTE_FILES_ENDPOINT, STAT_REMOTE_ENDPOINT, RESOLVE_REMOTE_HOME_ENDPOINT, CREATE_PLACEHOLDER_ENDPOINT,
   TRUST_HOST_KEY_ENDPOINT, SCAN_SSH_CONFIG_ENDPOINT, WORKSPACE_PRESENCE_ENDPOINT, WORKSPACE_HOSTS_ENDPOINT, HOST_WORKSPACES_ENDPOINT, CHECK_UPDATE_ENDPOINT,
+  INSPECT_LOCAL_PATH_ENDPOINT, LIST_LOCAL_DIRECTORY_ENDPOINT,
   RENAME_REMOTE_PATH_ENDPOINT, CHMOD_REMOTE_PATH_ENDPOINT, CHOWN_REMOTE_PATH_ENDPOINT,
   MKDIR_REMOTE_PATH_ENDPOINT, CREATE_REMOTE_FILE_ENDPOINT, DELETE_REMOTE_PATHS_ENDPOINT,
   COPY_REMOTE_PATHS_ENDPOINT, DUPLICATE_REMOTE_PATH_ENDPOINT, CHECKSUM_REMOTE_PATH_ENDPOINT,
@@ -71,9 +72,11 @@ test('endpoint identity is stable and shared', () => {
   assert.equal(WORKSPACE_HOSTS_ENDPOINT, 'ssh/workspaceHosts');
   assert.equal(HOST_WORKSPACES_ENDPOINT, 'ssh/hostWorkspaces');
   assert.equal(CHECK_UPDATE_ENDPOINT, 'ssh/checkUpdate');
-  assert.equal(HOST_TYPERT_CONTRIBUTION.invocations.length, 40);
-  assert.equal(CLIENT_TYPERT_REMOTE.descriptors.length, 40);
-  for (let i = 0; i < 40; i++) {
+  assert.equal(INSPECT_LOCAL_PATH_ENDPOINT, 'ssh/inspectLocalPath');
+  assert.equal(LIST_LOCAL_DIRECTORY_ENDPOINT, 'ssh/listLocalDirectory');
+  assert.equal(HOST_TYPERT_CONTRIBUTION.invocations.length, 42);
+  assert.equal(CLIENT_TYPERT_REMOTE.descriptors.length, 42);
+  for (let i = 0; i < 42; i++) {
     const host = HOST_TYPERT_CONTRIBUTION.invocations[i];
     const client = CLIENT_TYPERT_REMOTE.descriptors[i];
     assert.equal(host.namespace + '/' + host.method, client.namespace + '/' + client.method);

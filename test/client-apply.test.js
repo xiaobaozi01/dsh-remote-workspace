@@ -107,6 +107,12 @@ const tick = async () => {
   flushTimeouts();
 };
 
+const settleLocalOpen = async () => {
+  await Promise.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  await Promise.resolve();
+};
+
 function makeCtx(ssh, services = {}) {
   const effects = [];
   const slots = [];
@@ -159,7 +165,7 @@ function makeCtx(ssh, services = {}) {
       $on: () => () => {},
       $stream: () => ({ dispose: () => {}, [Symbol.asyncIterator]: async function* () {} }),
     },
-    uiWorkspace: {},
+    uiWorkspace: services.uiWorkspace || {},
   };
   return { ctx, effects, slots, slotRegistrations, menuRegistrations };
 }
@@ -256,12 +262,23 @@ test('the files takeover reuses the replaced page title and guide verbatim', () 
   assert.equal(registry.state.registered.some((def) => def.id === FALLBACK_ID), false);
   // Both bodies are registered (takeover id and standalone id).
   const bodyKeys = harness.slotRegistrations.filter((r) => r.name === 'sidebar.right.pane.tab').map((r) => r.key).sort();
-  assert.deepEqual(bodyKeys, [FALLBACK_ID, FILES_TAKEOVER_ID].sort());
+  assert.deepEqual(bodyKeys, [FALLBACK_ID, FILES_TAKEOVER_ID, '@xiaobaozi01/dsh-remote-workspace/local-directory'].sort());
   // Local session releases it; switching back re-takes it.
   harness.mounted.set('s2');
   assert.equal(registry.state.inForce.files.id, base.id);
   harness.mounted.set('s1');
   assert.equal(registry.state.inForce.files.id, FILES_TAKEOVER_ID);
+});
+
+test('the local directory page is registered as its own sidebar tab', () => {
+  const registry = fakeRegistry({});
+  const harness = applyWith({ registry });
+  const page = registry.state.registered.find((definition) => definition.kind === 'dsh-remote-workspace-local-directory');
+  assert.ok(page, 'the local directory kind is registered');
+  assert.equal(page.id, '@xiaobaozi01/dsh-remote-workspace/local-directory');
+  assert.equal(page.keepMounted, true);
+  assert.ok(harness.slotRegistrations.some((registration) =>
+    registration.name === 'sidebar.right.pane.tab' && registration.key === page.id));
 });
 
 test('a files-kind conflict hides the owning row and substitutes our page with the same row', () => {
@@ -336,6 +353,11 @@ const REMOTE_PLACEHOLDER = '/Users/me/.dsh/remote/host-1/L3Nydi9hcHA'; // decode
 /** A client context whose right Sidebar is a fake with the panel's native APIs. */
 function routingHarness(options = {}) {
   const calls = { opened: [], panels: [], closed: [] };
+  const localTypes = options.localTypes || {};
+  const ssh = options.ssh || {
+    inspectLocalPath: (path) => Promise.resolve({ ok: true, value: { type: localTypes[path] || 'file' } }),
+    listLocalDirectory: (path) => Promise.resolve({ ok: true, value: { path, entries: [], truncated: false } }),
+  };
   class FakeSidebarRight {
     constructor() {
       // The concrete controller has openTabIn; older faces do not. Own property
@@ -357,13 +379,19 @@ function routingHarness(options = {}) {
   }
   const sidebarRight = new FakeSidebarRight();
   sidebarRight.openTabs = { getSnapshot: () => options.staleTabs || [] };
-  sidebarRight.mounted = { getSnapshot: () => (options.mounted === undefined ? 's1' : options.mounted) };
-  const sessions = { list: { getSnapshot: () => ({ byId: {
+  let mountedId = options.mounted === undefined ? 's1' : options.mounted;
+  sidebarRight.mounted = { getSnapshot: () => mountedId, set(next) { mountedId = next; } };
+  const sessions = options.sessions || { list: { getSnapshot: () => ({ byId: {
     s1: { cwd: options.remoteCwd || REMOTE_PLACEHOLDER },
     s2: { cwd: '/Users/me/project' },
   } }) } };
   const inForce = options.inForce || 'takeover';
+  let localDirectoryDefinition = null;
   const tabs = {
+    register(definition) {
+      if (definition.kind === 'dsh-remote-workspace-local-directory') localDirectoryDefinition = definition;
+      return () => { if (localDirectoryDefinition === definition) localDirectoryDefinition = null; };
+    },
     get(kind) {
       if (kind === 'text') return { kind: 'text', canOpen: () => true };
       if (kind === 'files') {
@@ -371,12 +399,19 @@ function routingHarness(options = {}) {
         return { id: BUILTIN_FILES_ID, kind: 'files' };
       }
       if (kind === FALLBACK_KIND) return inForce === 'fallback' ? { id: FALLBACK_ID, kind: FALLBACK_KIND } : undefined;
+      if (kind === 'dsh-remote-workspace-local-directory') return localDirectoryDefinition;
       return undefined;
     },
   };
-  const { ctx } = makeCtx(undefined, { sidebarRight, sessions, sidebarRightTabs: tabs });
+  const uiWorkspace = options.uiWorkspace || {
+    openSession(sessionId) { sidebarRight.mounted.set(sessionId); },
+  };
+  const { ctx, menuRegistrations } = makeCtx(ssh, {
+    sidebarRight, sessions, sidebarRightTabs: tabs, uiWorkspace,
+    ...(options.betterSidebar === undefined ? {} : { betterSidebar: options.betterSidebar }),
+  });
   loaded.factory(requireStub).apply(ctx);
-  return { calls, ctx, right: ctx.get('sidebarRight') };
+  return { calls, ctx, right: ctx.get('sidebarRight'), menus: menuRegistrations };
 }
 
 test('a remote text file link opens the native remote-files panel with a navigation seed', () => {
@@ -423,7 +458,7 @@ test('relative addresses resolve inside the remote root and targeted opens use o
   assert.equal(none.calls.opened.at(-1).options.kind, 'text');
 });
 
-test('every remote file link opens the panel; non-panel cases stay untouched', () => {
+test('every remote file link opens the panel; non-panel cases stay untouched', async () => {
   const addressOf = (path) => 'dsh-resource://file/session/s1/' + path;
   const { calls, right } = routingHarness();
   // Spreadsheets, Office and delimited text now land in our panel too.
@@ -434,10 +469,12 @@ test('every remote file link opens the panel; non-panel cases stay untouched', (
     assert.equal(calls.panels.at(-1).options.params.__rwOpen.path, path);
   }
   assert.equal(calls.opened.length, 0, 'no link should go through the resource opener');
-  // Outside the remote workspace root there is no panel representation; the
-  // registry's own text preview keeps that pre-existing fallback (no panel UI).
+  // A local absolute file is re-addressed through a local Session so DSH's
+  // preview (or better-sidebar's editor) reads this machine, never the panel.
   right.openResource(addressOf('/tmp/scratch.txt'));
-  assert.equal(calls.opened.at(-1).options.kind, 'text');
+  await settleLocalOpen();
+  assert.equal(calls.opened.at(-1).address, 'dsh-resource://file/session/s2//tmp/scratch.txt');
+  assert.equal(calls.opened.at(-1).options, undefined);
   // A page type that cannot accept the open leaves the registry's routing alone.
   const failing = routingHarness({ openTabThrows: true, targeted: false });
   failing.right.openResource(addressOf('/srv/app/notes.txt'));
@@ -445,6 +482,7 @@ test('every remote file link opens the panel; non-panel cases stay untouched', (
   // A local Session and an explicit kind are never redirected.
   const local = routingHarness();
   local.right.openResource('dsh-resource://file/session/s2/notes.txt');
+  await settleLocalOpen();
   assert.equal(local.calls.opened.at(-1).options, undefined);
   local.right.openResource('dsh-resource://file/session/s2/notes.txt', { kind: 'editor' });
   assert.deepEqual(local.calls.opened.at(-1).options, { kind: 'editor' });
@@ -470,6 +508,8 @@ test('remote file-address helpers fold, contain and classify paths', () => {
   assert.equal(internals.remoteRelForSeed('/srv/app', '/srv/app/docs/a.md'), 'docs/a.md');
   assert.equal(internals.remoteRelForSeed('/srv/app', '/srv/app'), '');
   assert.equal(internals.remoteRelForSeed('/srv/app', '/tmp/x'), null);
+  assert.equal(internals.remoteRelForSeed('/', '/Users/me/a.md'), 'Users/me/a.md');
+  assert.equal(internals.remoteRelForSeed('/', '/'), '');
   assert.equal(internals.remoteRelForSeed('/srv/app', './docs/a.md'), 'docs/a.md');
   const seeded = internals.rwSeedFromTab({ meta: { __rwOpen: { path: '/srv/app/a.md', line: 4, nonce: 'n1' } } });
   assert.equal(seeded.path, '/srv/app/a.md');
@@ -477,6 +517,210 @@ test('remote file-address helpers fold, contain and classify paths', () => {
   assert.match(seeded.key, /n1/);
   assert.equal(internals.rwSeedFromTab({ path: '/srv/app/a.md', line: 2 }).key, 'p:/srv/app/a.md|2');
   assert.equal(internals.rwSeedFromTab(null), null);
+});
+
+test('file-link classification and local-reader selection follow the link target', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, '/srv/app/a.md'), { origin: 'remote', path: '/srv/app/a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, REMOTE_PLACEHOLDER + '/a.md'), { origin: 'remote', path: '/srv/app/a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, 'docs/a.md'), { origin: 'remote', path: '/srv/app/docs/a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, '/Users/me/project/a.md'), { origin: 'local', path: '/Users/me/project/a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, 'C:\\Users\\me\\a.txt'), { origin: 'local', path: 'C:/Users/me/a.txt' });
+  assert.deepEqual(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, '\\\\server\\share\\a.txt'), { origin: 'local', path: '//server/share/a.txt' });
+  assert.deepEqual(internals.sshFileLinkTarget('/Users/me/project', 'a.md'), { origin: 'local', path: 'a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget('/Users/me/.dsh/remote/host-1/Lw', '/Users/me/a.md'), { origin: 'remote', path: '/Users/me/a.md' });
+  assert.deepEqual(internals.sshFileLinkTarget('/Users/me/.dsh/remote/host-1/Lw', '//server/share/a.txt'), { origin: 'local', path: '//server/share/a.txt' });
+  const windowsPlaceholder = 'C:\\Users\\me\\.dsh\\remote\\host-1\\L3Nydi9hcHA';
+  assert.deepEqual(internals.sshFileLinkTarget(windowsPlaceholder, 'C:/Users/me/.dsh/remote/host-1/L3Nydi9hcHA/a.md'), { origin: 'remote', path: '/srv/app/a.md' });
+  assert.equal(internals.sshFileLinkTarget(REMOTE_PLACEHOLDER, '../../etc/passwd'), null);
+
+  assert.deepEqual(internals.sshFileAddressInfo('dsh-resource://file/session/s1//srv/app/a%20b.md?x=1'), {
+    scope: 'session', sessionId: 's1', path: '/srv/app/a b.md',
+  });
+  assert.deepEqual(internals.sshFileAddressInfo('dsh-resource://file/absolute/Users/me/a%23b.md'), {
+    scope: 'absolute', path: '/Users/me/a#b.md',
+  });
+  const localAddress = internals.sshSessionFileAddressFor('local session', '/Users/me/My Project/a#b.md');
+  assert.deepEqual(internals.sshFileAddressInfo(localAddress), {
+    scope: 'session', sessionId: 'local session', path: '/Users/me/My Project/a#b.md',
+  });
+
+  const sessions = { list: { getSnapshot: () => ({ byId: {
+    s1: { cwd: REMOTE_PLACEHOLDER, updatedAt: 500 },
+    s2: { cwd: '/Users/me/project', updatedAt: 50 },
+    s3: { cwd: '/Users/me/project/sub', updatedAt: 10 },
+    s4: { cwd: '/opt/other', updatedAt: 99 },
+  } }) } };
+  assert.equal(internals.sshLocalFileSessionId(sessions, '/Users/me/project/sub/a.md'), 's3');
+  assert.equal(internals.sshLocalFileSessionId(sessions, '/tmp/a.md'), 's4');
+  assert.equal(internals.sshOwningLocalSessionId(sessions, '/Users/me/project/sub/a.md'), 's3');
+  assert.equal(internals.sshOwningLocalSessionId(sessions, '/tmp/a.md'), '');
+
+  assert.equal(internals.sshLocalJoinPath('/Users/me/project', 'src'), '/Users/me/project/src');
+  assert.equal(internals.sshLocalJoinPath('/', 'Users'), '/Users');
+  assert.equal(internals.sshLocalJoinPath('C:/', 'Users'), 'C:/Users');
+  assert.equal(internals.sshLocalJoinPath('//server/share', 'docs'), '//server/share/docs');
+  assert.equal(internals.sshLocalParentPath('/Users/me/project'), '/Users/me');
+  assert.equal(internals.sshLocalParentPath('/'), null);
+  assert.equal(internals.sshLocalParentPath('C:/Users'), 'C:/');
+  assert.equal(internals.sshLocalParentPath('C:/'), null);
+  assert.equal(internals.sshLocalParentPath('//server/share/docs'), '//server/share');
+  assert.equal(internals.sshLocalParentPath('//server/share'), null);
+  assert.deepEqual(internals.rwLocalDirSeedFromTab({ navigation: { params: {
+    __rwLocalDir: { path: '/Users/me/project', nonce: 'n1' },
+  } } }), { path: '/Users/me/project', nonce: 'n1' });
+});
+
+test('local links re-address through a local Session and keep their tab Session', async () => {
+  const { calls, right } = routingHarness();
+  const address = 'dsh-resource://file/session/s1//Users/me/project/docs/a.md';
+  right.openResource(address, { params: { line: 4 } });
+  await settleLocalOpen();
+  assert.equal(calls.panels.length, 0);
+  assert.equal(calls.opened.at(-1).method, 'openResource');
+  assert.equal(calls.opened.at(-1).address, 'dsh-resource://file/session/s2//Users/me/project/docs/a.md');
+  assert.deepEqual(calls.opened.at(-1).options, { params: { line: 4 } });
+
+  right.openResourceIn('s1', address, { params: { line: 7 } });
+  await settleLocalOpen();
+  assert.equal(calls.panels.length, 0);
+  assert.equal(calls.opened.at(-1).method, 'openResourceIn');
+  assert.equal(calls.opened.at(-1).sessionId, 's1');
+  assert.equal(calls.opened.at(-1).address, 'dsh-resource://file/session/s2//Users/me/project/docs/a.md');
+  assert.deepEqual(calls.opened.at(-1).options, { params: { line: 7 } });
+
+  // A sessionless absolute address and a Windows local spelling also become
+  // local-Session addresses; neither is sent to the remote panel.
+  right.openResource('dsh-resource://file/absolute/Users/me/project/a%20b.md');
+  await settleLocalOpen();
+  assert.equal(calls.opened.at(-1).address, 'dsh-resource://file/session/s2//Users/me/project/a%20b.md');
+  right.openResource('dsh-resource://file/session/s1/C:/Users/me/a.txt');
+  await settleLocalOpen();
+  assert.equal(calls.opened.at(-1).address, 'dsh-resource://file/session/s2/C:/Users/me/a.txt');
+  assert.equal(calls.panels.length, 0);
+});
+
+test('a local link never falls back to SFTP when no local Session exists', async () => {
+  const sessions = { list: { getSnapshot: () => ({ byId: { s1: { cwd: REMOTE_PLACEHOLDER } } }) } };
+  const { calls, right } = routingHarness({ sessions });
+  const address = 'dsh-resource://file/session/s1//Users/me/project/a.md';
+  right.openResource(address, { params: { line: 2 } });
+  await settleLocalOpen();
+  assert.equal(calls.panels.length, 0);
+  assert.equal(calls.opened.at(-1).address, address);
+  assert.deepEqual(calls.opened.at(-1).options, { params: { line: 2 } });
+
+  // Caller-chosen kinds remain untouched even when a local Session exists.
+  const normal = routingHarness();
+  const remoteKind = 'dsh-resource://file/session/s1//Users/me/project/a.md';
+  normal.right.openResource(remoteKind, { kind: 'editor' });
+  assert.equal(normal.calls.opened.at(-1).address, remoteKind);
+  assert.deepEqual(normal.calls.opened.at(-1).options, { kind: 'editor' });
+});
+
+test('a local directory link switches to the owning local Session and opens its file browser', async () => {
+  const directory = '/Users/me/project/src';
+  const { calls, right } = routingHarness({ inForce: 'none', localTypes: { [directory]: 'directory' } });
+  const address = 'dsh-resource://file/session/s1/' + directory;
+  right.openResource(address);
+  await settleLocalOpen();
+  assert.equal(calls.opened.length, 0, 'a directory never goes through the document opener');
+  assert.equal(calls.panels.length, 1);
+  assert.equal(calls.panels[0].method, 'openTabIn');
+  assert.equal(calls.panels[0].sessionId, 's2');
+  assert.equal(calls.panels[0].kind, 'files');
+  assert.deepEqual(calls.panels[0].options.params, { path: directory });
+  assert.equal(right.mounted.getSnapshot(), 's2');
+});
+
+test('Better-sidebar’s editor receives a local directory in its owning local Session', async () => {
+  const directory = '/Users/me/project/src';
+  const betterSidebar = {
+    getTab: (id) => (id === 'editor' ? { id: 'editor' } : undefined),
+    isTabEnabled: () => true,
+  };
+  const { calls, right } = routingHarness({
+    inForce: 'none', localTypes: { [directory]: 'directory' }, betterSidebar,
+  });
+  right.openResource('dsh-resource://file/session/s1/' + directory);
+  await settleLocalOpen();
+  assert.equal(right.mounted.getSnapshot(), 's2');
+  assert.equal(calls.panels.length, 0, 'do not open the native files page behind Better-sidebar');
+  const opened = calls.opened.at(-1);
+  assert.equal(opened.method, 'openResourceIn');
+  assert.equal(opened.sessionId, 's2');
+  assert.equal(opened.address, 'dsh-resource://file/session/s2//Users/me/project/src');
+});
+
+test('a local directory outside every local workspace keeps the read-only fallback page', async () => {
+  const directory = '/tmp/outside-workspace';
+  const { calls, right } = routingHarness({ localTypes: { [directory]: 'directory' } });
+  right.openResource('dsh-resource://file/session/s1/' + directory);
+  await settleLocalOpen();
+  assert.equal(calls.opened.length, 0);
+  assert.equal(calls.panels.length, 1);
+  assert.equal(calls.panels[0].sessionId, 's1');
+  assert.equal(calls.panels[0].kind, 'dsh-remote-workspace-local-directory');
+  assert.equal(calls.panels[0].options.params.__rwLocalDir.path, directory);
+});
+
+test('directory probing only applies to local targets in a remote conversation', async () => {
+  const probes = [];
+  const ssh = {
+    inspectLocalPath(path) { probes.push(path); return Promise.resolve({ ok: true, value: { type: 'file' } }); },
+  };
+  const localSeat = routingHarness({ mounted: 's2', ssh });
+  localSeat.right.openResource('dsh-resource://file/session/s2//Users/me/project/a.md');
+  assert.equal(probes.length, 0, 'a local session keeps its native directory behavior');
+  assert.equal(localSeat.calls.opened.length, 1);
+  await settleLocalOpen();
+  assert.equal(probes.length, 0);
+
+  const remote = routingHarness({ ssh });
+  remote.right.openResource('dsh-resource://file/session/s1//srv/app/notes.md');
+  await settleLocalOpen();
+  assert.equal(probes.length, 0, 'a remote target never asks the local machine');
+  assert.equal(remote.calls.panels.length, 1);
+});
+
+test('a link whose path is also a remote-root path can be opened locally from its menu', async () => {
+  const rootRemote = '/Users/me/.dsh/remote/host-1/Lw'; // decodes to /
+  const { calls, right, menus } = routingHarness({ remoteCwd: rootRemote });
+  const address = 'dsh-resource://file/session/s1//Users/me/project/notes.md';
+  right.openResource(address);
+  assert.equal(calls.panels.at(-1).options.params.__rwOpen.path, '/Users/me/project/notes.md');
+
+  const menu = menus.find((entry) => entry.id === 'dsh-remote-workspace.open-local-file');
+  assert.ok(menu, 'the file menu adds an explicit local choice');
+  assert.equal(menu.target, 'file');
+  const [item] = menu.resolve({ sessionId: 's1', path: '/Users/me/project/notes.md', line: 7 });
+  assert.equal(item.id, 'open-local');
+  assert.equal(item.label, 'remoteFiles.openLocal');
+  assert.equal(item.disabled, false);
+  item.run();
+  await settleLocalOpen();
+  const opened = calls.opened.at(-1);
+  assert.equal(opened.method, 'openResourceIn');
+  assert.equal(opened.sessionId, 's1');
+  assert.equal(opened.address, 'dsh-resource://file/session/s2//Users/me/project/notes.md');
+  assert.deepEqual(opened.options, { params: { line: 7 } });
+  assert.equal(calls.panels.length, 1, 'the menu action adds no second remote-panel open');
+});
+
+test('the local-open menu uses the native file browser for a local directory', async () => {
+  const directory = '/Users/me/project/src';
+  const { calls, menus, right } = routingHarness({ inForce: 'none', localTypes: { [directory]: 'directory' } });
+  const menu = menus.find((entry) => entry.id === 'dsh-remote-workspace.open-local-file');
+  const [item] = menu.resolve({ sessionId: 's1', path: directory });
+  assert.equal(item.disabled, false);
+  item.run();
+  await settleLocalOpen();
+  assert.equal(calls.opened.length, 0);
+  assert.equal(calls.panels.length, 1);
+  assert.equal(calls.panels[0].kind, 'files');
+  assert.equal(calls.panels[0].sessionId, 's2');
+  assert.deepEqual(calls.panels[0].options.params, { path: directory });
+  assert.equal(right.mounted.getSnapshot(), 's2');
 });
 
 test('the routing guard is inert without the native preview and survives re-apply', () => {
@@ -899,10 +1143,11 @@ test('a late presence answer does not overwrite a newer snapshot', async () => {
 // session is a remote placeholder and delegates to the original otherwise.
 
 /** A minimal ctx that runs the optional-service callback with a trackable effect. */
-function bridgeHarness(service) {
+function bridgeHarness(service, sessions = undefined) {
   const internals = loaded.factory(requireStub).__internals;
   let disposer = null;
   const ctx = {
+    get(key) { return key === 'sessions' ? sessions : undefined; },
     inject(deps, fn) {
       assert.deepEqual(deps, ['betterSidebar']);
       fn({
@@ -944,6 +1189,64 @@ test('the better-sidebar bridge only treats a remote placeholder cwd as remote',
   assert.equal(internals.rwBetterSidebarRemote(undefined), false);
   assert.equal(internals.rwBetterSidebarRemote({ cwd: REMOTE_PLACEHOLDER }), true);
   assert.equal(internals.rwBetterSidebarRemote({ cwd: REMOTE_PLACEHOLDER + '/src' }), true);
+});
+
+test('the better-sidebar bridge decides an editor tab by its file target', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const scope = { sessionId: 's1', cwd: REMOTE_PLACEHOLDER };
+  assert.equal(internals.rwBetterSidebarRemoteFile(scope, { path: '/srv/app/notes.md' }), true);
+  assert.equal(internals.rwBetterSidebarRemoteFile(scope, { path: 'notes.md' }), true);
+  assert.equal(internals.rwBetterSidebarRemoteFile(scope, { path: '/Users/me/project/notes.md' }), false);
+  assert.equal(internals.rwBetterSidebarRemoteFile(scope, { path: 'C:/Users/me/notes.md' }), false);
+  // A workspace/files page has no file target and keeps the scope decision.
+  assert.equal(internals.rwBetterSidebarRemoteFile(scope, {}), true);
+  assert.equal(internals.rwBetterSidebarRemoteFile({ cwd: '/Users/me/project' }, {}), false);
+});
+
+test('a local file link in a remote conversation keeps better-sidebar’s local editor', () => {
+  const service = fakeBetterSidebar();
+  const harness = bridgeHarness(service);
+  const localProps = {
+    scope: { sessionId: 's1', cwd: REMOTE_PLACEHOLDER },
+    tab: { path: '/Users/me/project/notes.md', title: 'notes.md' },
+    visible: true,
+  };
+  const local = service.descriptor.component(localProps);
+  assert.equal(local.type, service.original, 'a local target must not become RemoteFilesView');
+  assert.equal(local.props, localProps);
+
+  const remoteProps = {
+    scope: localProps.scope,
+    tab: { path: '/srv/app/notes.md', title: 'notes.md' },
+    visible: true,
+  };
+  assert.equal(service.descriptor.component(remoteProps).type.name, 'RemoteFilesBridgeBody');
+  // No target: the remote workspace/files page still uses the remote manager.
+  assert.equal(service.descriptor.component({ scope: localProps.scope }).type.name, 'RemoteFilesBridgeBody');
+  harness.dispose();
+});
+
+test('a local-session file address in a remote seat keeps better-sidebar’s local editor', () => {
+  const service = fakeBetterSidebar();
+  const sessions = { list: { getSnapshot: () => ({ byId: {
+    s1: { cwd: REMOTE_PLACEHOLDER },
+    s2: { cwd: '/Users/me/project' },
+  } }) } };
+  const harness = bridgeHarness(service, sessions);
+  const props = {
+    scope: { sessionId: 's1', cwd: REMOTE_PLACEHOLDER },
+    tab: { contentId: 'dsh-resource://file/session/s2//Users/me/project/notes.md', path: '/Users/me/project/notes.md' },
+    visible: true,
+  };
+  const result = service.descriptor.component(props);
+  assert.equal(result.type, service.original);
+  // Even with a still-remote seat scope, an editor tab naming a local file is local.
+  const remoteAddressLocalPath = service.descriptor.component({
+    scope: props.scope,
+    tab: { contentId: 'dsh-resource://file/session/s1//Users/me/project/notes.md', path: '/Users/me/project/notes.md' },
+  });
+  assert.equal(remoteAddressLocalPath.type, service.original);
+  harness.dispose();
 });
 
 test('the better-sidebar editor body becomes the remote manager for a remote session', () => {

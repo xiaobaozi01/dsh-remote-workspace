@@ -118,6 +118,12 @@ export const HOST_WORKSPACES_ENDPOINT = REMOTE_NAMESPACE + '/' + HOST_WORKSPACES
 // Update check: the highest stable tag in the GitHub repo versus package.json.
 export const CHECK_UPDATE_METHOD = 'checkUpdate';
 export const CHECK_UPDATE_ENDPOINT = REMOTE_NAMESPACE + '/' + CHECK_UPDATE_METHOD;
+// Local file links in a remote conversation: inspect/list this machine's
+// directories without going through SSH or SFTP.
+export const INSPECT_LOCAL_PATH_METHOD = 'inspectLocalPath';
+export const INSPECT_LOCAL_PATH_ENDPOINT = REMOTE_NAMESPACE + '/' + INSPECT_LOCAL_PATH_METHOD;
+export const LIST_LOCAL_DIRECTORY_METHOD = 'listLocalDirectory';
+export const LIST_LOCAL_DIRECTORY_ENDPOINT = REMOTE_NAMESPACE + '/' + LIST_LOCAL_DIRECTORY_METHOD;
 
 const SRC_JSON = { mode: 'src-json' };
 
@@ -322,6 +328,14 @@ function checkUpdateDescriptor(client) {
   return descriptor(client, CHECK_UPDATE_METHOD, [], 'CheckUpdateResult');
 }
 
+function inspectLocalPathDescriptor(client) {
+  return descriptor(client, INSPECT_LOCAL_PATH_METHOD, ['path'], 'InspectLocalPathResult');
+}
+
+function listLocalDirectoryDescriptor(client) {
+  return descriptor(client, LIST_LOCAL_DIRECTORY_METHOD, ['path'], 'ListLocalDirectoryResult');
+}
+
 /** Host-side contribution: ctx.typert.register(this) makes the gateway claim the /api/ssh/* endpoints. */
 export const HOST_TYPERT_CONTRIBUTION = Object.freeze({
   package: REMOTE_PACKAGE,
@@ -368,6 +382,8 @@ export const HOST_TYPERT_CONTRIBUTION = Object.freeze({
     Object.freeze(workspaceHostsDescriptor(false)),
     Object.freeze(hostWorkspacesDescriptor(false)),
     Object.freeze(checkUpdateDescriptor(false)),
+    Object.freeze(inspectLocalPathDescriptor(false)),
+    Object.freeze(listLocalDirectoryDescriptor(false)),
   ]),
   model: undefined,
 });
@@ -416,6 +432,8 @@ export const CLIENT_TYPERT_REMOTE = Object.freeze({
     Object.freeze(workspaceHostsDescriptor(true)),
     Object.freeze(hostWorkspacesDescriptor(true)),
     Object.freeze(checkUpdateDescriptor(true)),
+    Object.freeze(inspectLocalPathDescriptor(true)),
+    Object.freeze(listLocalDirectoryDescriptor(true)),
   ]),
 });
 
@@ -549,4 +567,3 @@ export function isBrowseCapabilityError(err) {
   return rpcMsg.indexOf('needs the browse capability') !== -1
     || errMsg.indexOf('needs the browse capability') !== -1;
 }
-

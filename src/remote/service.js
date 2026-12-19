@@ -29,6 +29,7 @@ import { validateFolderConfig, folderNameTaken, canMoveFolder, folderSubtreeIds 
 import { readHostsDoc } from '../hosts/domain.js';
 import { remoteTextWindow, pageOf, queueTerminalCwd, clearTerminalCwd } from '../compat/ui-bridge.js';
 import { lsMetaOf } from '../files/ls.js';
+import { inspectLocalPath as inspectLocalPathInfo, listLocalDirectory as listLocalDirectoryView } from '../files/local-dir.js';
 import {
   archiveNameFor, detectArchiveFormat, extractDirNameFor, isSafeArchiveEntry,
   isValidOwnerPart, isValidRemoteName, uniqueArchiveName,
@@ -1440,6 +1441,25 @@ export class SshRemoteService extends Service {
     const fs = await conn.fs();
     const st = await fs.stat(target);
     return st === undefined ? null : st;
+  }
+
+  /**
+   * Metadata for a path on this machine. Used only for a local file link in a
+   * remote conversation; it never touches the SSH pool.
+   * @param {string} path absolute local path.
+   * @returns {Promise<{type: 'directory'|'file'|'other'}>}
+   */
+  async inspectLocalPath(path) {
+    return inspectLocalPathInfo(path);
+  }
+
+  /**
+   * Read one local directory for the read-only local directory page.
+   * @param {string} path absolute local directory path.
+   * @returns {Promise<{path: string, entries: {name: string, type: string}[], truncated: boolean}>}
+   */
+  async listLocalDirectory(path) {
+    return listLocalDirectoryView(path);
   }
 
   /**

@@ -145,6 +145,16 @@ window.__ModuleLoader__.load({
       "remoteFiles.referenceFailed": "无法加入对话，请打开该会话后重试",
       "remoteFiles.referenceOtherWorkspace": "只能引用当前会话自己工作区的文件或文件夹",
       "remoteFiles.referenceUnrepresentable": "名称含双引号或换行，无法引用",
+      "remoteFiles.openLocal": "在本地打开",
+      "remoteFiles.openLocalUnavailable": "没有可用的本地会话，无法在 DSH 中本地预览此文件",
+      "remoteFiles.localDirectory": "本地目录",
+      "remoteFiles.localDirectoryUp": "上一级",
+      "remoteFiles.localDirectoryRefresh": "刷新",
+      "remoteFiles.localDirectoryLoading": "正在读取本地目录…",
+      "remoteFiles.localDirectoryEmpty": "这个目录是空的",
+      "remoteFiles.localDirectoryFailed": "无法读取本地目录",
+      "remoteFiles.localDirectoryRetry": "重试",
+      "remoteFiles.localDirectoryTruncated": "仅显示前 {count} 项",
       "remoteFiles.terminalUnavailable": "终端面板不可用，无法附着该终端。",
       "remoteWorkbench.badge": "远程工作区",
       "remoteWorkbench.sshConnected": "SSH 已连接",
@@ -841,6 +851,16 @@ window.__ModuleLoader__.load({
       "remoteFiles.referenceFailed": "Couldn’t add to the conversation; open that session and retry",
       "remoteFiles.referenceOtherWorkspace": "Only files and folders in this session’s own workspace can be referenced",
       "remoteFiles.referenceUnrepresentable": "Name contains a double quote or newline; cannot reference",
+      "remoteFiles.openLocal": "Open locally",
+      "remoteFiles.openLocalUnavailable": "No local session is available to preview this file locally in DSH",
+      "remoteFiles.localDirectory": "Local directory",
+      "remoteFiles.localDirectoryUp": "Parent folder",
+      "remoteFiles.localDirectoryRefresh": "Refresh",
+      "remoteFiles.localDirectoryLoading": "Reading the local directory…",
+      "remoteFiles.localDirectoryEmpty": "This directory is empty",
+      "remoteFiles.localDirectoryFailed": "Could not read the local directory",
+      "remoteFiles.localDirectoryRetry": "Retry",
+      "remoteFiles.localDirectoryTruncated": "Showing only the first {count} entries",
       "remoteFiles.terminalUnavailable": "The terminal panel is unavailable; this terminal cannot be attached.",
       "remoteWorkbench.badge": "Remote workspace",
       "remoteWorkbench.sshConnected": "SSH connected",
@@ -1996,6 +2016,8 @@ window.__ModuleLoader__.load({
         remoteDescriptor('workspaceHosts', [], 'WorkspaceHostsResult'),
         remoteDescriptor('hostWorkspaces', ['hostId'], 'HostWorkspacesResult'),
         remoteDescriptor('checkUpdate', [], 'CheckUpdateResult'),
+        remoteDescriptor('inspectLocalPath', ['path'], 'InspectLocalPathResult'),
+        remoteDescriptor('listLocalDirectory', ['path'], 'ListLocalDirectoryResult'),
       ],
     };
 
@@ -2811,6 +2833,24 @@ window.__ModuleLoader__.load({
       ".tk-tree-filler{flex:1 1 auto;min-height:90px}",
       // right-sidebar remote file tab
       ".rw-root{position:relative;display:flex;flex-direction:column;height:100%;min-height:0;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary,#e6e6e6)}",
+      // Read-only local directory page. These rows deliberately do not reuse
+      // `.rw-row`: the remote file list gives that class a five-column grid.
+      ".rw-local-dir{display:flex;flex-direction:column;height:100%;min-height:0;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary,#e6e6e6)}",
+      ".rw-local-dir-head{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 10px 8px;border-bottom:1px solid var(--dsw-alias-border-l1,#e7e7ea);flex:none}",
+      ".rw-local-dir-title{display:inline-flex;align-items:center;gap:5px;flex:none;color:var(--dsw-alias-label-primary,#1f2329);font-weight:600}",
+      ".rw-local-dir-title svg{color:var(--dsw-alias-brand-primary,#3f7cff)}",
+      ".rw-local-dir-path{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8b919b);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}",
+      ".rw-local-dir-actions{display:flex;align-items:center;gap:4px;flex:none}",
+      ".rw-local-dir-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px}",
+      ".rw-local-dir-row{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:3px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;box-sizing:border-box}",
+      ".rw-local-dir-row:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary,#3f7cff) 9%,var(--dsw-alias-bg-layer-2,#ececef))}",
+      ".rw-local-dir-row:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-brand-primary,#3f7cff));outline-offset:-1px}",
+      ".rw-local-dir-row[disabled]{cursor:default;opacity:.45}",
+      ".rw-local-dir-row[disabled]:hover{background:transparent}",
+      ".rw-local-dir-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:none;color:var(--dsw-alias-label-tertiary,#8b919b)}",
+      ".rw-local-dir-icon.folder{color:var(--dsw-alias-brand-primary,#3f7cff)}",
+      ".rw-local-dir-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".rw-local-dir-note{padding:6px 8px;color:var(--dsw-alias-label-tertiary,#8b919b);font-size:11.5px;line-height:17px}",
       ".rw-head{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2d31);flex:none;min-width:0}",
       ".rw-path{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#9a9a9a);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}",
       ".rw-tree{flex:1 1 auto;min-height:0;overflow:auto;padding:4px 6px}",
@@ -12444,19 +12484,19 @@ window.__ModuleLoader__.load({
     // this plugin itself, so no third-party UI host is involved anywhere in the
     // remote file flow.
     // ── Mechanism ──
-    // Two destinations, chosen by the file the address names:
-    //  * Text/code/Markdown/HTML/JSON/YAML/archives/extensionless files, images
-    //    and PDF go to this plugin's own 「远程文件」 panel, opened as a DSH page
-    //    tab with a navigation seed (params.__rwOpen) the body reads on arrival.
-    //  * Spreadsheets and Word/PowerPoint keep DSH's native "text" preview,
-    //    whose document viewers read through workspaceFiles (and thus this
-    //    plugin's SFTP host bridge) and convert the binary formats properly.
-    // Only session file addresses whose session cwd is a remote placeholder are
-    // redirected; local sessions, an explicit caller-chosen kind, explicit
-    // placement and every other resource address keep the registry's routing.
-    // Guarded and idempotent: when the page type is not registered (or the
-    // native "text" type is missing on the fallback path) nothing changes.
-    var SSH_FILE_ADDRESS_PREFIX = "dsh-resource://file/session/";
+    // The target decides the reader, not the conversation's cwd:
+    //  * A remote reference goes to this plugin's own 「远程文件」 panel, opened
+    //    as a DSH page tab with a navigation seed (params.__rwOpen) the body
+    //    reads on arrival. When that page cannot take the open, DSH's native
+    //    "text" type is the fallback and reads through the SFTP host bridge.
+    //  * A local absolute file is re-addressed through a local Session. DSH's
+    //    native preview, or better-sidebar's original editor when it claims the
+    //    resource, then reads this machine and never enters the SFTP path.
+    // Explicit caller-chosen kinds, placement, and unrecognisable addresses
+    // keep the registry's routing. Guarded and idempotent: when the page type
+    // is not registered (or the native "text" type is missing) nothing changes.
+    var SSH_FILE_ADDRESS_BASE = "dsh-resource://file/";
+    var SSH_FILE_ADDRESS_PREFIX = SSH_FILE_ADDRESS_BASE + "session/";
     // While a remote-workspace Session is on screen, the plugin TAKES OVER DSH's
     // `files` page kind (an extension-band registration shadows the builtin), so
     // the existing 「工作区文件」 entry/page IS the remote manager — no extra tab
@@ -12467,6 +12507,8 @@ window.__ModuleLoader__.load({
     var RW_FILES_TAKEOVER_ID = "@xiaobaozi01/dsh-remote-workspace/workspace-files";
     var RW_REMOTE_FILES_KIND = "dsh-remote-workspace-files";
     var RW_REMOTE_FILES_ID = "@xiaobaozi01/dsh-remote-workspace/files";
+    var RW_LOCAL_DIRECTORY_KIND = "dsh-remote-workspace-local-directory";
+    var RW_LOCAL_DIRECTORY_ID = "@xiaobaozi01/dsh-remote-workspace/local-directory";
     // Optional better-sidebar compatibility bridge (see
     // installBetterSidebarFilesBridge): marks the wrapped editor body so a
     // second activation cannot double-wrap it.
@@ -12492,6 +12534,62 @@ window.__ModuleLoader__.load({
         try { segments.push(decodeURIComponent(rest[i])); } catch (e) { return null; }
       }
       return segments.join("/");
+    }
+
+    /**
+     * Both file-address scopes DSH defines: a session-scoped address (relative
+     * or absolute path read in a Session's filesystem) and a legacy absolute
+     * address (the current machine, with no Session). Query and fragment
+     * suffixes are not part of the file identity, as in DSH's own parser.
+     */
+    function sshFileAddressInfo(address) {
+      if (typeof address !== "string" || address.slice(0, SSH_FILE_ADDRESS_BASE.length) !== SSH_FILE_ADDRESS_BASE) return null;
+      var rest = address.slice(SSH_FILE_ADDRESS_BASE.length);
+      var cut = rest.search(/[?#]/);
+      if (cut >= 0) rest = rest.slice(0, cut);
+      var slash = rest.indexOf("/");
+      if (slash < 0) return null;
+      var scope = rest.slice(0, slash);
+      var body = rest.slice(slash + 1);
+      if (scope === "session") {
+        var first = body.indexOf("/");
+        if (first <= 0 || first === body.length - 1) return null;
+        var sessionId;
+        var sessionPath = [];
+        try {
+          sessionId = decodeURIComponent(body.slice(0, first));
+          var sessionParts = body.slice(first + 1).split("/");
+          for (var i = 0; i < sessionParts.length; i += 1) sessionPath.push(decodeURIComponent(sessionParts[i]));
+        } catch (e) { return null; }
+        if (sessionId === "") return null;
+        return { scope: "session", sessionId: sessionId, path: sessionPath.join("/") };
+      }
+      if (scope === "absolute") {
+        var raw = body.split("/");
+        var decoded = [];
+        try {
+          for (var j = 0; j < raw.length; j += 1) decoded.push(decodeURIComponent(raw[j]));
+        } catch (e) { return null; }
+        if (decoded.length === 0 || (decoded[0] === "" && decoded.length === 1)) return null;
+        if (decoded[0] === "" && decoded.length > 1) return { scope: "absolute", path: "//" + decoded.slice(1).join("/") };
+        if (decoded[0] === "") return null;
+        if (/^[A-Za-z]:$/.test(decoded[0])) return { scope: "absolute", path: decoded.join("/") };
+        return { scope: "absolute", path: "/" + decoded.join("/") };
+      }
+      return null;
+    }
+
+    /**
+     * A session-scoped address for a local absolute path. It mirrors DSH's
+     * component encoding exactly: the local Session id selects the filesystem,
+     * and every path component keeps its own `/`, `#`, `?`, `%` and spaces.
+     */
+    function sshSessionFileAddressFor(sessionId, targetPath) {
+      var normalized = String(targetPath == null ? "" : targetPath).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+      var segments = normalized.split("/").map(function (segment) {
+        return encodeURIComponent(segment).replace(/%3A/gi, ":");
+      });
+      return SSH_FILE_ADDRESS_PREFIX + encodeURIComponent(String(sessionId)) + "/" + segments.join("/");
     }
 
     /** A live Session's workspace root, or "" when the client does not hold it. */
@@ -12551,18 +12649,17 @@ window.__ModuleLoader__.load({
       var remoteRoot = sshDecodeRemoteCwd(cwd);
       // sshDecodeRemoteCwd only changes under a remote placeholder workspace.
       if (placeholderRoot === "" || remoteRoot === cwd) return null;
-      remoteRoot = String(remoteRoot == null ? "" : remoteRoot).replace(/\\/g, "/").replace(/\/+$/, "");
+      remoteRoot = String(remoteRoot == null ? "" : remoteRoot).replace(/\\/g, "/");
+      if (remoteRoot.length > 1) remoteRoot = remoteRoot.replace(/\/+$/, "");
       if (remoteRoot === "") return null;
       var text = String(addressPath == null ? "" : addressPath).replace(/\\/g, "/");
       if (text === "") return null;
       var parts;
-      if (text.charAt(0) === "/") {
-        if (text === placeholderRoot || text.indexOf(placeholderRoot + "/") === 0) {
-          var suffix = text === placeholderRoot ? [] : text.slice(placeholderRoot.length + 1).split("/");
-          parts = remoteRoot.split("/").concat(suffix);
-        } else {
-          parts = text.split("/");
-        }
+      if (text === placeholderRoot || text.indexOf(placeholderRoot + "/") === 0) {
+        var suffix = text === placeholderRoot ? [] : text.slice(placeholderRoot.length + 1).split("/");
+        parts = remoteRoot.split("/").concat(suffix);
+      } else if (text.charAt(0) === "/") {
+        parts = text.split("/");
       } else {
         parts = remoteRoot.split("/").concat(text.split("/"));
       }
@@ -12574,6 +12671,201 @@ window.__ModuleLoader__.load({
       if (rootPath === "/") return absolute;
       if (absolute === rootPath || absolute.indexOf(rootPath + "/") === 0) return absolute;
       return null;
+    }
+
+    /** Whether a Session cwd is one of this plugin's remote placeholder roots. */
+    function sshIsRemoteWorkspaceCwd(cwd) {
+      return typeof cwd === "string" && cwd !== "" && sshDecodeRemoteCwd(cwd) !== cwd;
+    }
+
+    /** A Windows drive-absolute path (either separator spelling). */
+    function sshIsWindowsDrivePath(path) {
+      return /^[A-Za-z]:[\\/]/.test(String(path == null ? "" : path));
+    }
+
+    /** An absolute path owned by the local machine, in either host spelling. */
+    function sshIsLocalAbsolutePath(path) {
+      var text = String(path == null ? "" : path);
+      return text.charAt(0) === "/" || sshIsWindowsDrivePath(text) || text.slice(0, 2) === "\\\\";
+    }
+
+    /** Whether a path is the local placeholder spelling of this remote Session's cwd. */
+    function sshIsPlaceholderPath(cwd, path) {
+      var root = String(cwd == null ? "" : cwd).replace(/\\/g, "/").replace(/\/+$/, "");
+      var text = String(path == null ? "" : path).replace(/\\/g, "/");
+      return root !== "" && (text === root || text.indexOf(root + "/") === 0);
+    }
+
+    /** Join one directory entry name to an absolute local directory path. */
+    function sshLocalJoinPath(directory, name) {
+      var base = String(directory == null ? "" : directory).replace(/[\\/]+$/, "");
+      return (base === "" ? "" : base) + "/" + String(name == null ? "" : name);
+    }
+
+    /**
+     * The parent local directory, or null at a filesystem/share root. Paths from
+     * file addresses are `/`-spelled; Windows drive and UNC roots stay intact.
+     */
+    function sshLocalParentPath(path) {
+      var text = String(path == null ? "" : path).replace(/\\/g, "/");
+      if (text === "/" || text === "") return null;
+      var trimmed = text.length > 1 ? text.replace(/\/+$/, "") : text;
+      if (trimmed === "/" || trimmed === "") return null;
+      if (trimmed.indexOf("//") === 0) {
+        var parts = trimmed.slice(2).split("/").filter(Boolean);
+        return parts.length > 2 ? "//" + parts.slice(0, -1).join("/") : null;
+      }
+      var slash = trimmed.lastIndexOf("/");
+      if (slash < 0) return null;
+      if (slash === 0) return "/";
+      var parent = trimmed.slice(0, slash);
+      return /^[A-Za-z]:$/.test(parent) ? parent + "/" : parent;
+    }
+
+    /**
+     * Which filesystem a session file path names. A remote placeholder cwd
+     * makes relative paths and paths inside the remote workspace remote. The
+     * machine's own absolute paths stay local (including Windows drives and
+     * UNC paths, which must not be mistaken for remote-relative paths).
+     *
+     * @returns `{ origin: 'remote', path }`, `{ origin: 'local', path }`, or
+     *   null when the remote path escapes its workspace / cannot be classified.
+     */
+    function sshFileLinkTarget(cwd, addressPath) {
+      if (typeof cwd !== "string" || cwd === "" || typeof addressPath !== "string" || addressPath === "") return null;
+      if (!sshIsRemoteWorkspaceCwd(cwd)) return { origin: "local", path: addressPath };
+      // Placeholder spellings can themselves be Windows drives or UNC paths.
+      // They name the remote workspace, so check them before local absolutes.
+      if (sshIsPlaceholderPath(cwd, addressPath)) {
+        var placeholderTarget = sshRemoteAddressTarget(cwd, addressPath);
+        if (placeholderTarget !== null) return { origin: "remote", path: placeholderTarget };
+      }
+      // A drive path can never be a path on this plugin's POSIX remote hosts.
+      // Check it before the generic "not starting with / means relative" rule.
+      if (sshIsWindowsDrivePath(addressPath)) return { origin: "local", path: addressPath.replace(/\\/g, "/") };
+      if (addressPath.slice(0, 2) === "\\\\" || addressPath.slice(0, 2) === "//") {
+        return { origin: "local", path: addressPath.replace(/\\/g, "/") };
+      }
+      var remote = sshRemoteAddressTarget(cwd, addressPath);
+      if (remote !== null) return { origin: "remote", path: remote };
+      if (sshIsLocalAbsolutePath(addressPath)) {
+        return { origin: "local", path: addressPath.slice(0, 2) === "\\\\" ? addressPath.replace(/\\/g, "/") : addressPath };
+      }
+      return null;
+    }
+
+    /** Canonical comparison spelling for a local absolute path. */
+    function sshComparablePath(path) {
+      var text = String(path == null ? "" : path).replace(/\\/g, "/");
+      var windows = /^[A-Za-z]:\//.test(text) || text.slice(0, 2) === "//";
+      if (windows) text = text.toLowerCase();
+      if (text.length > 1) text = text.replace(/\/+$/, "");
+      return text === "" ? "/" : text;
+    }
+
+    /** Whether `target` is `root` itself or sits below it, at a path boundary. */
+    function sshPathIsUnder(root, target) {
+      var base = sshComparablePath(root);
+      var full = sshComparablePath(target);
+      if (base === "" || full === "") return false;
+      if (full === base) return true;
+      if (base === "/") return full.charAt(0) === "/";
+      return full.slice(0, base.length + 1) === base + "/";
+    }
+
+    function sshSessionRecency(summary) {
+      var value = summary && (summary.updatedAt !== undefined ? summary.updatedAt : summary.lastActiveAt);
+      if (typeof value === "number" && isFinite(value)) return value;
+      if (typeof value === "string") {
+        var parsed = Date.parse(value);
+        if (!isNaN(parsed)) return parsed;
+      }
+      return 0;
+    }
+
+    /**
+     * A local Session to read a local absolute path through. Any local Session
+     * can read an absolute path (its path is not joined to that Session's cwd),
+     * but prefer the Session whose local workspace owns the file, then the most
+     * recently active local one. A remote Session is never returned: its read
+     * would go through this plugin's SFTP bridge again.
+     */
+    function sshLocalFileSessionId(sessions, targetPath) {
+      try {
+        var list = sessions && sessions.list ? sessions.list.getSnapshot() : null;
+        var byId = list && list.byId ? list.byId : null;
+        if (!byId || typeof targetPath !== "string" || targetPath === "") return "";
+        var best = "";
+        var bestDepth = -1;
+        var bestTime = -Infinity;
+        var newest = "";
+        var newestTime = -Infinity;
+        for (var id in byId) {
+          if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+          var summary = byId[id];
+          var cwd = summary && typeof summary.cwd === "string" ? summary.cwd : "";
+          if (cwd === "" || sshIsRemoteWorkspaceCwd(cwd)) continue;
+          var time = sshSessionRecency(summary);
+          if (time >= newestTime) { newest = id; newestTime = time; }
+          if (!sshIsLocalAbsolutePath(targetPath)) continue;
+          var under = sshPathIsUnder(cwd, targetPath);
+          var depth = under ? sshComparablePath(cwd).length : -1;
+          if (depth > bestDepth || (depth === bestDepth && under && time > bestTime)) {
+            best = id;
+            bestDepth = depth;
+            bestTime = time;
+          }
+        }
+        return best !== "" ? best : newest;
+      } catch (e) { return ""; }
+    }
+
+    /**
+     * The local Session whose workspace contains a directory, preferring the
+     * deepest root. Unlike sshLocalFileSessionId there is no "any local Session"
+     * fallback: DSH's file browser can only reveal a directory inside its own
+     * Session's workspace.
+     */
+    function sshOwningLocalSessionId(sessions, targetPath) {
+      try {
+        var list = sessions && sessions.list ? sessions.list.getSnapshot() : null;
+        var byId = list && list.byId ? list.byId : null;
+        if (!byId || typeof targetPath !== "string" || !sshIsLocalAbsolutePath(targetPath)) return "";
+        var best = "";
+        var bestDepth = -1;
+        var bestTime = -Infinity;
+        for (var id in byId) {
+          if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
+          var summary = byId[id];
+          var cwd = summary && typeof summary.cwd === "string" ? summary.cwd : "";
+          if (cwd === "" || sshIsRemoteWorkspaceCwd(cwd) || !sshPathIsUnder(cwd, targetPath)) continue;
+          var depth = sshComparablePath(cwd).length;
+          var time = sshSessionRecency(summary);
+          if (depth > bestDepth || (depth === bestDepth && time > bestTime)) {
+            best = id;
+            bestDepth = depth;
+            bestTime = time;
+          }
+        }
+        return best;
+      } catch (e) { return ""; }
+    }
+
+    /** Best-effort error toast in one Session's composer, using DSH's own input notify. */
+    function sshNotifySession(ctx, sessionId, message) {
+      try {
+        if (!ctx || typeof sessionId !== "string" || sessionId === "") return false;
+        var actx = ctx.sessions && typeof ctx.sessions.scope === "function" ? ctx.sessions.scope(sessionId) : null;
+        if (!actx) return false;
+        var conversation = ctx.get ? ctx.get("conversation") : null;
+        var input = conversation && conversation.input && typeof conversation.input.for === "function"
+          ? conversation.input.for(actx) : null;
+        if (input && typeof input.notify === "function") {
+          input.notify("error", message);
+          return true;
+        }
+      } catch (e) { /* an unavailable toast must not block the local preview fallback */ }
+      return false;
     }
 
     /** The lowercase extension of a path ("" for an extensionless or dotfile name). */
@@ -12746,10 +13038,12 @@ window.__ModuleLoader__.load({
      * relative path for a relative one, null when the path is outside or empty.
      */
     function remoteRelForSeed(remoteRoot, path) {
-      var root = String(remoteRoot == null ? "" : remoteRoot).replace(/\\/g, "/").replace(/\/+$/, "");
+      var root = String(remoteRoot == null ? "" : remoteRoot).replace(/\\/g, "/");
+      if (root.length > 1) root = root.replace(/\/+$/, "");
       var text = String(path == null ? "" : path).replace(/\\/g, "/");
       if (root === "" || text === "") return null;
       if (text.charAt(0) !== "/") return text.replace(/^(?:\.\/)+/, "");
+      if (root === "/") return text.slice(1).replace(/^\/+/, "");
       if (text === root) return "";
       if (text.indexOf(root + "/") === 0) return text.slice(root.length + 1);
       return null;
@@ -12933,6 +13227,41 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Whether an editor tab's own target belongs to the remote workspace. The
+     * section scope alone is not enough: a local file link opened beside a
+     * remote conversation carries that remote Session in `scope`, while the
+     * better-sidebar tab's file address names a local Session (or its target
+     * path is a local absolute path). Such a tab must keep the original editor.
+     * A workspace/files page has no file target and keeps the scope decision.
+     */
+    function rwBetterSidebarRemoteFile(scope, tab, sessions) {
+      var scopeRemote = rwBetterSidebarRemote(scope);
+      if (!tab || typeof tab !== 'object') return scopeRemote;
+      var address = typeof tab.contentId === 'string' ? tab.contentId : '';
+      if (address !== '') {
+        var info = sshFileAddressInfo(address);
+        if (info !== null) {
+          if (info.scope === 'absolute') return false;
+          var addressCwd = sshSessionCwd(sessions, info.sessionId);
+          if (addressCwd === '') addressCwd = scope && typeof scope.cwd === 'string' ? scope.cwd : '';
+          if (addressCwd === '') return scopeRemote;
+          if (!sshIsRemoteWorkspaceCwd(addressCwd)) return false;
+          var byAddress = sshFileLinkTarget(addressCwd, info.path);
+          return byAddress === null ? scopeRemote : byAddress.origin === 'remote';
+        }
+      }
+      var targetPath = '';
+      if (typeof tab.path === 'string') targetPath = tab.path;
+      else if (tab.meta && typeof tab.meta === 'object' && tab.meta.__rwOpen
+        && typeof tab.meta.__rwOpen.path === 'string') targetPath = tab.meta.__rwOpen.path;
+      if (targetPath === '') return scopeRemote;
+      var scopeCwd = scope && typeof scope.cwd === 'string' ? scope.cwd : '';
+      if (!sshIsRemoteWorkspaceCwd(scopeCwd)) return false;
+      var byPath = sshFileLinkTarget(scopeCwd, targetPath);
+      return byPath === null ? scopeRemote : byPath.origin === 'remote';
+    }
+
+    /**
      * Build the body the bridge substitutes for better-sidebar's editor body.
      * It is a normal React component (no hooks of its own) that maps
      * better-sidebar's TabComponentProps onto the plugin's remote manager;
@@ -12975,10 +13304,11 @@ window.__ModuleLoader__.load({
      * (its own host-side file API is plain node:fs), which is why a remote
      * workspace session showed local/placeholder files there. `ctx.inject`
      * waits for the optional client service; when it is absent or disabled
-     * the callback never runs and the plugin is unchanged. While the
-     * on-screen scope is a remote placeholder we render the remote manager
-     * in that same body; local scopes delegate to the original component
-     * untouched. The registry subscription re-wraps a re-registered editor
+     * the callback never runs and the plugin is unchanged. An editor tab whose
+     * own target is remote, or a target-less workspace/files page in a remote
+     * scope, renders the remote manager in that same body; local targets and
+     * local scopes delegate to the original component untouched. The registry
+     * subscription re-wraps a re-registered editor
      * descriptor (better-sidebar HMR/update), and disposal restores the
      * original component (guarded; a frozen descriptor degrades to the
      * previous local behavior without breaking apply).
@@ -12999,8 +13329,11 @@ window.__ModuleLoader__.load({
             if (typeof descriptor.component !== 'function') return;
             if (descriptor.component[BS_BRIDGE_MARK] === true) return;
             var original = descriptor.component;
+            var sessionLookup = function () {
+              try { return ctx.get ? ctx.get('sessions') : null; } catch (e) { return null; }
+            };
             function WrappedEditorBody(props) {
-              return rwBetterSidebarRemote(props && props.scope)
+              return rwBetterSidebarRemoteFile(props && props.scope, props && props.tab, sessionLookup())
                 ? React.createElement(bridgeBody, props)
                 : React.createElement(original, props);
             }
@@ -13086,13 +13419,14 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Patch sidebarRight.openResource / openResourceIn: a remote workspace's
-     * file addresses go to the remote panel. Only addresses the panel cannot
-     * represent (outside the workspace root, local Sessions, explicit caller
-     * kinds) keep the registry's own routing. Idempotent across hot reloads: a
-     * previous wrapper is removed before the current one is installed.
+     * Patch sidebarRight.openResource / openResourceIn. A remote reference goes
+     * to the remote panel; a local absolute file is re-addressed through a local
+     * Session so DSH's native preview (and better-sidebar's editor) reads it
+     * from this machine. Only explicit caller kinds and unrecognisable
+     * addresses keep the registry's routing untouched. Idempotent across hot
+     * reloads: a previous wrapper is removed before the current one is installed.
      */
-    function installNativeFileRouting(sidebarRight, sessions, tabs) {
+    function installNativeFileRouting(sidebarRight, sessions, tabs, notify, probeLocalKind, switchToLocalSession, useBetterSidebarFolder) {
       if (!sidebarRight || typeof sidebarRight.openResource !== "function") return;
       var marker = "__dshRemoteFileRoutingState";
       var previous = sidebarRight[marker];
@@ -13105,20 +13439,57 @@ window.__ModuleLoader__.load({
       var originalOpenResource = sidebarRight.openResource.bind(sidebarRight);
       var originalOpenResourceIn = typeof sidebarRight.openResourceIn === "function"
         ? sidebarRight.openResourceIn.bind(sidebarRight) : null;
+      var localOpenSeq = Object.create(null);
 
-      /** The panel target for an address, or null when the native fallback should decide. */
-      function remotePanelTarget(address, options) {
+      /**
+       * The destination plan for one file open. A local plan either opens
+       * through its existing local Session or carries a local-Session address
+       * for DSH's native preview. `anchored: false` means no local Session was
+       * available; the caller keeps DSH's native path and tells the user.
+       */
+      function fileOpenPlan(address, options) {
         if (options && options.kind !== void 0) return null;
         if (options && (options.destination !== void 0 || options.replaceTab !== void 0)) return null;
-        var sessionId = sshFileAddressSessionId(address);
-        if (sessionId === "") return null;
+        var info = sshFileAddressInfo(address);
+        if (info === null) return null;
+        if (info.scope === "absolute") {
+          var absoluteAnchor = sshLocalFileSessionId(sessions, info.path);
+          return {
+            origin: "local",
+            path: info.path,
+            address: absoluteAnchor === "" ? address : sshSessionFileAddressFor(absoluteAnchor, info.path),
+            anchored: absoluteAnchor !== "",
+            needsNotice: absoluteAnchor === "",
+            sourceSessionId: "",
+          };
+        }
+        var sessionId = info.sessionId;
         var cwd = sshSessionCwd(sessions, sessionId);
         if (cwd === "") return null;
-        var addressPath = sshFileAddressPath(address);
-        if (addressPath === null) return null;
-        var target = sshRemoteAddressTarget(cwd, addressPath);
+        var target = sshFileLinkTarget(cwd, info.path);
         if (target === null) return null;
-        return { sessionId: sessionId, cwd: cwd, path: target };
+        if (target.origin === "remote") {
+          return { origin: "remote", sessionId: sessionId, cwd: cwd, path: target.path };
+        }
+        if (!sshIsRemoteWorkspaceCwd(cwd)) {
+          return {
+            origin: "local",
+            path: target.path,
+            address: address,
+            anchored: true,
+            needsNotice: false,
+            sourceSessionId: sessionId,
+          };
+        }
+        var localSession = sshLocalFileSessionId(sessions, target.path);
+        return {
+          origin: "local",
+          path: target.path,
+          address: localSession === "" ? address : sshSessionFileAddressFor(localSession, target.path),
+          anchored: localSession !== "",
+          needsNotice: localSession === "",
+          sourceSessionId: sessionId,
+        };
       }
 
       /**
@@ -13164,6 +13535,110 @@ window.__ModuleLoader__.load({
         return true;
       }
 
+      /** Open a local plan, keeping the tab in the Session that initiated the click. */
+      function openLocalPlan(plan, options, targetSessionId, viaIn) {
+        if (!plan.anchored && plan.needsNotice && typeof notify === "function") {
+          notify(plan.sourceSessionId || targetSessionId || "");
+        }
+        if (viaIn) return originalOpenResourceIn(targetSessionId, plan.address, options);
+        return originalOpenResource(plan.address, options);
+      }
+
+      /**
+       * Open a directory in its owning local Session's own folder UI. Switching
+       * Sessions is deliberate: DSH's native file browser only reveals folders
+       * inside that Session's workspace, and Better-sidebar's editor does the
+       * same when it claims the local file address.
+       */
+      function openLocalFolder(path) {
+        var localSessionId = sshOwningLocalSessionId(sessions, path);
+        if (localSessionId === "" || typeof switchToLocalSession !== "function") return false;
+        var useBetterSidebar = false;
+        try { useBetterSidebar = typeof useBetterSidebarFolder === "function" && useBetterSidebarFolder() === true; } catch (e) { useBetterSidebar = false; }
+        try {
+          switchToLocalSession(localSessionId);
+        } catch (e) { return false; }
+        var attempts = 0;
+        function openWhenMounted() {
+          if (sshOnScreenSession(sidebarRight) !== localSessionId) {
+            if (attempts++ < 100) setTimeout(openWhenMounted, 20);
+            return;
+          }
+          var address = sshSessionFileAddressFor(localSessionId, path);
+          if (useBetterSidebar) {
+            // Let the local Session's registry pick its editor. With
+            // Better-sidebar enabled this is its folder window, not our remote view.
+            if (originalOpenResourceIn !== null) originalOpenResourceIn(localSessionId, address, undefined);
+            else originalOpenResource(address, undefined);
+            return;
+          }
+          // No Better-sidebar editor: DSH's own file browser is the folder UI.
+          // Opening its `files` page directly also handles a directory equal to
+          // the workspace root, which native text-preview handoff deliberately
+          // excludes.
+          var filesNow = tabs && typeof tabs.get === "function" ? tabs.get("files") : void 0;
+          var ourFiles = filesNow && (filesNow.id === RW_FILES_TAKEOVER_ID || filesNow.id === RW_REMOTE_FILES_ID);
+          if (ourFiles) {
+            if (attempts++ < 100) setTimeout(openWhenMounted, 20);
+            return;
+          }
+          try {
+            if (typeof sidebarRight.openTabIn === "function") {
+              sidebarRight.openTabIn(localSessionId, "files", { params: { path: path } });
+            } else if (sshOnScreenSession(sidebarRight) === localSessionId && typeof sidebarRight.openTab === "function") {
+              sidebarRight.openTab("files", { params: { path: path } });
+            }
+          } catch (e) { /* fall through to no-op */ }
+        }
+        openWhenMounted();
+        return true;
+      }
+
+      /** Fallback for a local directory outside every local workspace. */
+      function openLocalDirectory(path, options, targetSessionId) {
+        var definition = tabs && typeof tabs.get === "function" ? tabs.get(RW_LOCAL_DIRECTORY_KIND) : void 0;
+        if (!definition || definition.id !== RW_LOCAL_DIRECTORY_ID) return false;
+        sshSeedNonce += 1;
+        var placement = {};
+        if (options && options.paneId !== void 0) placement.paneId = options.paneId;
+        if (options && options.preferNewPane !== void 0) placement.preferNewPane = options.preferNewPane;
+        placement.params = { __rwLocalDir: { path: path, nonce: Date.now() + ":" + sshSeedNonce } };
+        try {
+          if (typeof sidebarRight.openTabIn === "function") {
+            sidebarRight.openTabIn(targetSessionId, RW_LOCAL_DIRECTORY_KIND, placement);
+          } else if (targetSessionId === sshOnScreenSession(sidebarRight)) {
+            sidebarRight.openTab(RW_LOCAL_DIRECTORY_KIND, placement);
+          } else return false;
+        } catch (e) { return false; }
+        return true;
+      }
+
+      /**
+       * A local target in a remote conversation needs one local stat before it
+       * can go to DSH's file preview or the directory page. Files keep the old
+       * path after that check; directories never reach an SFTP viewer.
+       */
+      function openLocalOrDirectory(plan, options, targetSessionId, viaIn) {
+        var key = targetSessionId || "";
+        var seq = (localOpenSeq[key] || 0) + 1;
+        localOpenSeq[key] = seq;
+        var openFile = function () {
+          if (localOpenSeq[key] !== seq) return;
+          openLocalPlan(plan, options, targetSessionId, viaIn);
+        };
+        if (targetSessionId === "" || typeof probeLocalKind !== "function"
+          || !sshIsRemoteWorkspaceCwd(sshSessionCwd(sessions, targetSessionId))) {
+          openFile();
+          return;
+        }
+        Promise.resolve().then(function () { return probeLocalKind(plan.path); }).then(function (kind) {
+          if (localOpenSeq[key] !== seq) return;
+          if (kind === "directory" && openLocalFolder(plan.path)) return;
+          if (kind === "directory" && openLocalDirectory(plan.path, options, targetSessionId)) return;
+          openLocalPlan(plan, options, targetSessionId, viaIn);
+        }, openFile);
+      }
+
       /** The native "text" preview options for an address, or null to leave it alone. */
       function nativeTextOptions(actOnSessionId, address, options) {
         if (options && options.kind !== void 0) return null;
@@ -13194,16 +13669,22 @@ window.__ModuleLoader__.load({
         var addressSession = sshFileAddressSessionId(address);
         var mounted = sshOnScreenSession(sidebarRight);
         var actOn = addressSession !== "" && addressSession === mounted ? addressSession : "";
-        var plan = remotePanelTarget(address, options);
+        var plan = fileOpenPlan(address, options);
+        if (plan !== null && plan.origin === "local") {
+          return openLocalOrDirectory(plan, options, actOn || mounted || addressSession, false);
+        }
         // The page is per Session: only the Session on screen can take it.
-        if (plan !== null && mounted !== void 0 && plan.sessionId === mounted
+        if (plan !== null && plan.origin === "remote" && mounted !== void 0 && plan.sessionId === mounted
           && openRemotePanel(plan, options, address, mounted)) return;
         var next = nativeTextOptions(actOn, address, options);
         return next === null ? originalOpenResource(address, options) : originalOpenResource(address, next);
       };
       var openResourceIn = originalOpenResourceIn === null ? null : function (sessionId, address, options) {
-        var plan = remotePanelTarget(address, options);
-        if (plan !== null && plan.sessionId === sessionId
+        var plan = fileOpenPlan(address, options);
+        if (plan !== null && plan.origin === "local") {
+          return openLocalOrDirectory(plan, options, sessionId, true);
+        }
+        if (plan !== null && plan.origin === "remote" && plan.sessionId === sessionId
           && openRemotePanel(plan, options, address, sessionId)) return;
         var next = nativeTextOptions(sessionId, address, options);
         return next === null ? originalOpenResourceIn(sessionId, address, options) : originalOpenResourceIn(sessionId, address, next);
@@ -13218,6 +13699,175 @@ window.__ModuleLoader__.load({
         });
       } catch (e) { /* noop */ }
     }
+
+    /**
+     * Add an explicit local choice to file-link menus in a remote Session.
+     * A plain click keeps the workspace-based rule; this covers a path that is
+     * spelled the same on both machines (for example a workspace rooted at /),
+     * where DSH's session-scoped file address carries no authoring-side origin.
+     */
+    function installLocalFileOpenMenu(menuCtx, ctx, t) {
+      if (!menuCtx || !menuCtx.contextMenus || typeof menuCtx.contextMenus.register !== 'function') return;
+      if (typeof menuCtx.effect !== 'function') return;
+      try {
+        menuCtx.effect(function () {
+          return menuCtx.contextMenus.register({
+            id: 'dsh-remote-workspace.open-local-file',
+            target: 'file',
+            order: 150,
+            resolve: function (target) {
+              var sessions = null;
+              try { sessions = ctx.get('sessions'); } catch (e) { sessions = null; }
+              var sessionId = target && typeof target.sessionId === 'string' ? target.sessionId : '';
+              var cwd = sshSessionCwd(sessions, sessionId);
+              var targetPath = target && typeof target.path === 'string' ? target.path : '';
+              if (!sshIsRemoteWorkspaceCwd(cwd) || !sshIsLocalAbsolutePath(targetPath)) return [];
+              var anchor = sshLocalFileSessionId(sessions, targetPath);
+              var unavailable = anchor === '';
+              var item = {
+                id: 'open-local',
+                label: t('remoteFiles.openLocal'),
+                separatorBefore: true,
+                disabled: unavailable,
+              };
+              if (unavailable) {
+                item.failureLabel = t('remoteFiles.openLocalUnavailable');
+              } else {
+                item.run = function () {
+                  var localSession = sshLocalFileSessionId(sessions, targetPath);
+                  if (localSession === '') throw new Error(t('remoteFiles.openLocalUnavailable'));
+                  var sidebarRight = null;
+                  try { sidebarRight = ctx.get('sidebarRight'); } catch (e) { sidebarRight = null; }
+                  if (!sidebarRight || typeof sidebarRight.openResourceIn !== 'function') {
+                    throw new Error('file preview unavailable');
+                  }
+                  var line = target && typeof target.line === 'number' && target.line >= 1 ? target.line : 0;
+                  sidebarRight.openResourceIn(sessionId, sshSessionFileAddressFor(localSession, targetPath),
+                    line === 0 ? undefined : { params: { line: line } });
+                };
+              }
+              return [item];
+            },
+          });
+        }, 'dsh-remote-workspace: local file link menu');
+      } catch (e) { /* optional context menu service */ }
+    }
+
+    /** The local directory a page tab was opened at, or null for another page. */
+    function rwLocalDirSeedFromTab(tab) {
+      var params = tab && tab.navigation ? tab.navigation.params : null;
+      var seed = params && params.__rwLocalDir;
+      if (!seed || typeof seed !== "object" || typeof seed.path !== "string" || seed.path === "") return null;
+      return { path: seed.path, nonce: typeof seed.nonce === "string" ? seed.nonce : seed.path };
+    }
+
+    /**
+     * Read-only local directory viewer. It stays in the current remote
+     * conversation's right Sidebar; the local path never enters the SSH/SFTP
+     * panel. Directory rows navigate in place, file rows go through the normal
+     * file-link router (which opens them locally).
+     */
+    function RWSshLocalDirectoryView(props) {
+      var t = props.t;
+      var [currentPath, setCurrentPath] = React.useState(props.path);
+      var [attempt, setAttempt] = React.useState(0);
+      var [state, setState] = React.useState({ status: "loading" });
+
+      React.useEffect(function () {
+        var cancelled = false;
+        setState({ status: "loading" });
+        Promise.resolve(props.waitReady ? props.waitReady() : null).then(function () {
+          if (cancelled) return null;
+          var ssh = props.getSsh();
+          if (!ssh || typeof ssh.listLocalDirectory !== "function") {
+            throw new Error(t("remoteFiles.localDirectoryFailed"));
+          }
+          return ssh.listLocalDirectory(currentPath);
+        }).then(function (response) {
+          if (cancelled) return;
+          if (!response || response.ok !== true || !response.value) {
+            throw new Error(remoteResponseError(response, t("remoteFiles.localDirectoryFailed")));
+          }
+          setState({ status: "ready", value: response.value });
+        }).catch(function (error) {
+          if (cancelled) return;
+          setState({
+            status: "error",
+            message: error && typeof error.message === "string" ? error.message : String(error),
+          });
+        });
+        return function () { cancelled = true; };
+      }, [currentPath, attempt]);
+
+      var upper = sshLocalParentPath(currentPath);
+      var head = React.createElement("div", { className: "rw-local-dir-head" },
+        React.createElement("span", { className: "rw-local-dir-title" },
+          React.createElement(FolderGlyph, { size: 15 }),
+          t("remoteFiles.localDirectory")),
+        React.createElement("span", { className: "rw-local-dir-path", title: currentPath }, currentPath),
+        React.createElement("div", { className: "rw-local-dir-actions" },
+          React.createElement("button", {
+            type: "button", className: "rw-toolbar-btn", disabled: upper === null,
+            title: t("remoteFiles.localDirectoryUp"), "aria-label": t("remoteFiles.localDirectoryUp"),
+            onClick: function () { if (upper !== null) setCurrentPath(upper); },
+          }, t("remoteFiles.localDirectoryUp")),
+          React.createElement("button", {
+            type: "button", className: "rw-toolbar-btn",
+            title: t("remoteFiles.localDirectoryRefresh"), "aria-label": t("remoteFiles.localDirectoryRefresh"),
+            onClick: function () { setAttempt(function (n) { return n + 1; }); },
+          }, t("remoteFiles.localDirectoryRefresh"))));
+
+      var body;
+      if (state.status === "loading") {
+        body = React.createElement("div", { className: "rw-state compact", role: "status", "aria-live": "polite" },
+          React.createElement("div", { className: "rw-state-title" }, t("remoteFiles.localDirectoryLoading")));
+      } else if (state.status === "error") {
+        body = React.createElement("div", { className: "rw-state compact", role: "alert" },
+          React.createElement("div", { className: "rw-state-title" }, t("remoteFiles.localDirectoryFailed")),
+          React.createElement("div", { className: "rw-state-desc" }, state.message),
+          React.createElement("div", { className: "rw-state-actions" },
+            React.createElement("button", {
+              type: "button", className: "rw-toolbar-btn",
+              onClick: function () { setAttempt(function (n) { return n + 1; }); },
+            }, t("remoteFiles.localDirectoryRetry"))));
+      } else {
+        var entries = state.value && Array.isArray(state.value.entries) ? state.value.entries : [];
+        if (entries.length === 0) {
+          body = React.createElement("div", { className: "rw-state compact", role: "status" },
+            React.createElement("div", { className: "rw-state-title" }, t("remoteFiles.localDirectoryEmpty")));
+        } else {
+          var rows = entries.map(function (entry) {
+            var child = sshLocalJoinPath(currentPath, entry.name);
+            var isDir = entry.type === "directory";
+            var isFile = entry.type === "file";
+            return React.createElement("button", {
+              key: entry.name,
+              type: "button",
+              className: "rw-local-dir-row",
+              disabled: !isDir && !isFile,
+              title: entry.name,
+              "aria-label": entry.name,
+              onClick: function () {
+                if (isDir) setCurrentPath(child);
+                else if (isFile) props.openFile(child);
+              },
+            },
+            React.createElement("span", { className: "rw-local-dir-icon" + (isDir ? " folder" : "") },
+              isDir ? React.createElement(FolderGlyph, { size: 14 }) : React.createElement(IconFileGlyph, { size: 14 })),
+            React.createElement("span", { className: "rw-local-dir-name" }, entry.name));
+          });
+          body = React.createElement("div", { className: "rw-local-dir-list" },
+            rows,
+            state.value && state.value.truncated === true
+              ? React.createElement("div", { className: "rw-local-dir-note", role: "status" },
+                t("remoteFiles.localDirectoryTruncated", { count: entries.length }))
+              : null);
+        }
+      }
+
+      return React.createElement("div", { className: "rw-local-dir", "data-rw-local-directory": currentPath }, head, body);
+    }
+
     // ── The model/render logic below is synced verbatim from the official
     //    dsh-client-ui-tool (tool-call-model + bash-sample) ──
     var SSH_TOOL_VARIANTS = {
@@ -14300,14 +14950,40 @@ window.__ModuleLoader__.load({
       // for the routing rule.
       ctx.inject(["sidebarRight", "sessions", "sidebarRightTabs"], function (routingCtx) {
         var tabs = routingCtx.sidebarRightTabs || (routingCtx.get && routingCtx.get("sidebarRightTabs"));
-        installNativeFileRouting(routingCtx.sidebarRight, routingCtx.sessions, tabs);
+        installNativeFileRouting(routingCtx.sidebarRight, routingCtx.sessions, tabs, function (sessionId) {
+          sshNotifySession(ctx, sessionId, sshT('remoteFiles.openLocalUnavailable'));
+        }, function (path) {
+          return Promise.resolve(mountReady).then(function () {
+            var ssh = getSsh();
+            if (!ssh || typeof ssh.inspectLocalPath !== 'function') return null;
+            return Promise.resolve(ssh.inspectLocalPath(path)).then(function (response) {
+              if (!response || response.ok !== true || !response.value) return null;
+              return response.value.type === 'directory' ? 'directory' : 'file';
+            }, function () { return null; });
+          });
+        }, function (localSessionId) {
+          if (ctx.uiWorkspace && typeof ctx.uiWorkspace.openSession === 'function') {
+            ctx.uiWorkspace.openSession(localSessionId);
+          }
+        }, function () {
+          try {
+            var better = ctx.get('betterSidebar');
+            if (!better || typeof better.getTab !== 'function' || !better.getTab('editor')) return false;
+            if (typeof better.isTabEnabled === 'function' && better.isTabEnabled('editor') === false) return false;
+            return true;
+          } catch (e) { return false; }
+        });
+      });
+      ctx.inject(["contextMenus"], function (menuCtx) {
+        installLocalFileOpenMenu(menuCtx, ctx, sshT);
       });
 
       // better-sidebar (when installed) draws its own bottom workbench and its
       // native right-Sidebar `files` page from its tab descriptors, reading the
       // LOCAL fs — our DSH-page takeover never reaches them. Bridge its `editor`
-      // body to the remote manager while the Session is a remote placeholder;
-      // optional service, no hard dependency, disabled/uninstalled = inert.
+      // body to the remote manager only for a remote file target or a remote
+      // workspace/files page; local file tabs keep its original editor. Optional
+      // service, no hard dependency, disabled/uninstalled = inert.
       installBetterSidebarFilesBridge(ctx, {
         getSsh: getSsh,
         getOfficeKit: function () { return officeKitRemote; },
@@ -14349,6 +15025,29 @@ window.__ModuleLoader__.load({
               return rwReferenceFileInChat(ctx, sshT, bodySessionId, bodyCwd, rel, isDir);
             },
           }));
+      }
+
+      function LocalDirectoryTabBody(tabProps) {
+        var bodySessionId = tabProps && tabProps.sessionId != null ? String(tabProps.sessionId) : '';
+        var tabInfo = tabProps && typeof tabProps.useTabInfo === 'function' ? tabProps.useTabInfo() : null;
+        var bodyTab = tabInfo && tabInfo.tab ? tabInfo.tab : null;
+        var seed = rwLocalDirSeedFromTab(bodyTab);
+        if (seed === null) return null;
+        return React.createElement(RWSshLocalDirectoryView, {
+          key: seed.nonce,
+          path: seed.path,
+          sessionId: bodySessionId,
+          getSsh: getSsh,
+          waitReady: function () { return mountReady; },
+          t: sshT,
+          openFile: function (childPath) {
+            var right = ctx.get('sidebarRight');
+            if (!right) return;
+            var address = sshSessionFileAddressFor(bodySessionId, childPath);
+            if (typeof right.openResourceIn === 'function') right.openResourceIn(bodySessionId, address);
+            else if (typeof right.openResource === 'function') right.openResource(address);
+          },
+        });
       }
 
       /** Shallow-copy a definition's guide entries, keeping every function by reference. */
@@ -14432,6 +15131,26 @@ window.__ModuleLoader__.load({
           key: RW_REMOTE_FILES_ID,
           locale: "settings.ssh",
         }, RemoteFilesTabBody);
+      });
+      ctx.slots.inject("sidebar.right.pane.tab", function () {
+        return ctx.slots.register({
+          name: "sidebar.right.pane.tab",
+          key: RW_LOCAL_DIRECTORY_ID,
+          locale: "settings.ssh",
+        }, LocalDirectoryTabBody);
+      });
+      ctx.inject(["sidebarRightTabs"], function (localDirectoryCtx) {
+        var registry = localDirectoryCtx.sidebarRightTabs || (localDirectoryCtx.get && localDirectoryCtx.get("sidebarRightTabs"));
+        if (!registry || typeof registry.register !== 'function' || typeof localDirectoryCtx.effect !== 'function') return;
+        localDirectoryCtx.effect(function () {
+          return registry.register({
+            id: RW_LOCAL_DIRECTORY_ID,
+            kind: RW_LOCAL_DIRECTORY_KIND,
+            priority: "extension",
+            keepMounted: true,
+            title: function () { return sshT("remoteFiles.localDirectory"); },
+          });
+        }, 'dsh-remote-workspace: local directory page');
       });
 
       // Take `files` over exactly while the on-screen Session is a remote
@@ -14733,6 +15452,14 @@ window.__ModuleLoader__.load({
       // Remote file-address routing (conversation link → remote panel).
       sshFileAddressPath: sshFileAddressPath,
       sshFileAddressSessionId: sshFileAddressSessionId,
+      sshFileAddressInfo: sshFileAddressInfo,
+      sshSessionFileAddressFor: sshSessionFileAddressFor,
+      sshFileLinkTarget: sshFileLinkTarget,
+      sshLocalFileSessionId: sshLocalFileSessionId,
+      sshOwningLocalSessionId: sshOwningLocalSessionId,
+      sshLocalJoinPath: sshLocalJoinPath,
+      sshLocalParentPath: sshLocalParentPath,
+      rwLocalDirSeedFromTab: rwLocalDirSeedFromTab,
       rwOfficePreviewExtension: rwOfficePreviewExtension,
       rwSkeletonKind: rwSkeletonKind,
       rwPreviewPlan: rwPreviewPlan,
@@ -14748,6 +15475,7 @@ window.__ModuleLoader__.load({
       installBetterSidebarFilesBridge: installBetterSidebarFilesBridge,
       makeRemoteFilesBridgeBody: makeRemoteFilesBridgeBody,
       rwBetterSidebarRemote: rwBetterSidebarRemote,
+      rwBetterSidebarRemoteFile: rwBetterSidebarRemoteFile,
       rwRevealRightTerminal: rwRevealRightTerminal,
       // Right-click "Reference in chat": @mention formatting + composer chip insert.
       rwFileMention: rwFileMention,
