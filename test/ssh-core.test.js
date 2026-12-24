@@ -423,10 +423,11 @@ test('probeSftp resolves success, failures and an unresponsive subsystem', async
 
 test('connection-test steps: timings, failed stage, SFTP warning and classification', () => {
   const timings = { start: 1000, tcp: 1010, handshake: 1040, hostkey: 1050, auth: 1120, exec: 1150, sftp: 1170 };
-  assert.deepEqual(TEST_CONNECTION_STEPS, ['tcp', 'handshake', 'hostkey', 'auth', 'exec', 'sftp']);
+  assert.deepEqual(TEST_CONNECTION_STEPS, ['tcp', 'bridge', 'handshake', 'hostkey', 'auth', 'exec', 'sftp']);
   const ok = buildTestSteps(timings, null, { sftpOk: true });
   assert.deepEqual(ok.map((step) => [step.id, step.status, step.ms]), [
     ['tcp', 'ok', 10],
+    ['bridge', 'skipped', null],
     ['handshake', 'ok', 30],
     ['hostkey', 'ok', 10],
     ['auth', 'ok', 70],
@@ -434,10 +435,11 @@ test('connection-test steps: timings, failed stage, SFTP warning and classificat
     ['sftp', 'ok', 20],
   ]);
   const authFail = buildTestSteps({ start: 1000, tcp: 1010, handshake: 1040, hostkey: 1050 }, 'auth', {});
-  assert.deepEqual(authFail.map((step) => step.status), ['ok', 'ok', 'ok', 'failed', 'skipped', 'skipped']);
+  assert.deepEqual(authFail.map((step) => step.status), ['ok', 'skipped', 'ok', 'ok', 'failed', 'skipped', 'skipped']);
   const sftpWarn = buildTestSteps(timings, null, { sftpOk: false });
   assert.equal(sftpWarn.at(-1).status, 'warning');
   assert.equal(classifyTestFailure(new SshError({ stage: 'verify-host-key', message: 'host key mismatch' })), 'hostkey');
+  assert.equal(classifyTestFailure(new SshError({ stage: 'bridge', message: 'jump host refused the bridge' })), 'bridge');
   assert.equal(classifyTestFailure(new SshError({ stage: 'connect', message: 'All configured authentication methods failed' })), 'auth');
   assert.equal(classifyTestFailure(new SshError({ stage: 'connect', message: 'Timed out while waiting for handshake' })), 'handshake');
   assert.equal(classifyTestFailure(new Error('connect ECONNREFUSED 127.0.0.1:2222')), 'tcp');

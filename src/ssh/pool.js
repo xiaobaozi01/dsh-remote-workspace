@@ -340,6 +340,9 @@ export class SshConn {
     this.lastUsed = Date.now();
     this.isJump = false; // set when another host tunnels through this connection (never evict)
     this._isClosing = false; // true while dispose() is intentionally closing the client
+    // Bridge transports are remote processes; the pool hands us a teardown so a
+    // failed or closed target connection never leaves one running.
+    this._teardownSockFn = typeof options.onSockTeardown === 'function' ? options.onSockTeardown : null;
     // Called when the ssh2 client dies unexpectedly (keepalive failure, network drop, remote close).
     // Marks the connection as dead and clears cached state so the next connect() can rebuild.
     // Ignored when the close was caused by an intentional dispose().
@@ -350,10 +353,29 @@ export class SshConn {
       this._ready = null;
       this._sftpPromise = null;
       this._sftpUnavailable = false;
+      // The client is gone, so its exec channel is dead: release the remote
+      // forwarder now instead of waiting for a dispose() that may never come.
+      this._teardownSock();
     };
   }
 
   get hostId() { return this.id; }
+
+  /**
+   * Release the bridge channel owned by this connection. Idempotent by
+   * construction (the closure drops its channel), and deliberately not
+   * one-shot: the same SshConn reconnects and opens a new channel after a
+   * failed connect, and that one must be released too.
+   */
+  _teardownSock() {
+    const fn = this._teardownSockFn;
+    if (!fn) return;
+    try {
+      fn();
+    } catch {
+      // Teardown must never mask the original connection error.
+    }
+  }
 
   // Clear cached state after a dead connection so the next connect() rebuilds from scratch.
   _resetDeadState() {
@@ -401,6 +423,7 @@ export class SshConn {
       try {
         return await this._connectInner();
       } catch (err) {
+        this._teardownSock();
         // Keep the failure visible but allow a later retry: clear the rejected promise
         // when the error indicates the connection is dead.
         if (isNotConnectedError(err) || (err instanceof SshError && err.stage === 'not-connected')) {
@@ -485,6 +508,7 @@ export class SshConn {
   }
 
   async _close() {
+    this._teardownSock();
     if (this.client) {
       const c = this.client;
       // Mark intentional shutdown so the 'close' handler does not flag this as dead.
@@ -1027,6 +1051,171 @@ export function spawnProxyCommand(cfg) {
   return stream;
 }
 
+// ---------- exec bridge: the jump host runs a one-shot forwarder ----------
+// sshd's AllowTcpForwarding no disables direct-tcpip (proxyJump) but leaves
+// exec alone. Instead of asking the jump host for a tunnel, run a small
+// forwarder there and hand its exec channel to ssh2 as the target transport.
+// Grouped per branch and short-circuited with exit: `A && x || B && y` parses as
+// (((A && x) || B) && y), which prints every match and makes the last one win.
+export const BRIDGE_PROBE_COMMAND = 'command -v python3 >/dev/null 2>&1 && { echo PY3; exit 0; }; '
+  + 'command -v socat >/dev/null 2>&1 && { echo SOCAT; exit 0; }; '
+  + 'command -v nc >/dev/null 2>&1 && { echo NC; exit 0; }; '
+  + 'command -v python >/dev/null 2>&1 && { echo PY; exit 0; }; echo NONE';
+
+export const BRIDGE_STDERR_LIMIT = 4096;
+
+// Same script for python2 and python3: compile() accepts both bytes and str,
+// unlike .decode() which would break on python2.
+const PY_BRIDGE_SCRIPT = [
+  'import socket,os,threading',
+  's=socket.create_connection(("%H",%P))',
+  'def rd():',
+  '    while True:',
+  '        d=os.read(0,4096)',
+  '        if not d: break',
+  '        s.sendall(d)',
+  '    try:',
+  '        s.shutdown(socket.SHUT_WR)',
+  '    except Exception:',
+  '        pass',
+  't=threading.Thread(target=rd); t.daemon=True; t.start()',
+  'while True:',
+  '    d=s.recv(65536)',
+  '    if not d: break',
+  '    os.write(1,d)',
+].join('\n');
+
+/** Build the jump-host command for one detected bridge kind. */
+export function buildBridgeCommand(kind, { host, port = 22 } = {}) {
+  if (kind === 'SOCAT') return 'socat - TCP:' + host + ':' + port;
+  if (kind === 'NC') return 'nc ' + host + ' ' + port;
+  if (kind !== 'PY3' && kind !== 'PY') {
+    throw new SshError({ hostId: '', stage: 'bridge', message: 'unsupported bridge program "' + kind + '"' });
+  }
+  const exe = kind === 'PY' ? 'python' : 'python3';
+  const script = String(PY_BRIDGE_SCRIPT).split('%H').join(String(host)).split('%P').join(String(port));
+  const b64 = Buffer.from(script, 'utf8').toString('base64');
+  // base64 keeps quotes and newlines out of the remote shell's parsing.
+  return exe + ' -c "import base64;exec(compile(base64.b64decode(\'' + b64 + '\'), \'<bridge>\', \'exec\'))"';
+}
+
+/**
+ * Wrap a transport factory so the bridge channel it opens dies with the
+ * connection. Ending an ssh2 client only sends EOF, and a forwarder blocked
+ * in recv() outlives that, so the channel has to be destroyed explicitly.
+ * @param sock - transport factory, or undefined for a direct connection.
+ * @param cfg - resolved HostConfig; only jumpExec hosts own a channel.
+ * @returns { sock, teardown } - teardown is null when there is nothing to own.
+ */
+export function wrapBridgeSock(sock, cfg) {
+  if (typeof sock !== 'function' || !cfg || !cfg.jumpExec) {
+    return { sock: sock, teardown: null };
+  }
+  let bridged = null;
+  const wrapped = async () => {
+    // A reconnect must not orphan the previous channel.
+    const previous = bridged;
+    if (previous && typeof previous.destroy === 'function') {
+      try { previous.destroy(); } catch { /* already gone */ }
+    }
+    bridged = await sock();
+    return bridged;
+  };
+  const teardown = () => {
+    const channel = bridged;
+    bridged = null;
+    if (channel && typeof channel.destroy === 'function') {
+      try { channel.destroy(); } catch { /* already gone */ }
+    }
+  };
+  return { sock: wrapped, teardown: teardown };
+}
+
+/** Bounded stderr tail; MOTD noise precedes the real error on many jump hosts. */
+function createStderrCollector(limit = BRIDGE_STDERR_LIMIT) {
+  let text = '';
+  return {
+    push(chunk) {
+      text += chunk.toString('utf8');
+      if (text.length > limit) text = text.slice(-limit);
+    },
+    last() {
+      const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      return lines.length ? lines[lines.length - 1] : '';
+    },
+    tail() {
+      return text.trim();
+    },
+  };
+}
+
+/** Open one exec channel whose stdio becomes the SSH transport of the target. */
+function openBridgeChannel(client, command, ids = {}) {
+  return new Promise((resolve, reject) => {
+    try {
+      client.exec(command, (err, channel) => {
+        if (err) {
+          reject(new SshError({
+            hostId: ids.hostId ?? '',
+            stage: 'bridge',
+            message: 'jump host "' + (ids.jumpHostId ?? '') + '" refused to start the bridge: ' + err.message,
+            cause: err,
+          }));
+          return;
+        }
+        // Not draining stderr back-pressures the remote process and stalls the
+        // tunnel, so collect a bounded tail instead of ignoring it.
+        const stderr = createStderrCollector();
+        channel.stderr.on('data', (chunk) => stderr.push(chunk));
+        channel.on('exit', (code) => { channel.bridgeExitCode = code; });
+        channel.on('close', () => { channel.bridgeStderr = stderr.tail(); });
+        resolve(channel);
+      });
+    } catch (err) {
+      reject(new SshError({
+        hostId: ids.hostId ?? '',
+        stage: 'bridge',
+        message: 'cannot start the bridge on the jump host: ' + err.message,
+        cause: err,
+      }));
+    }
+  });
+}
+
+/** Ask the jump host once which bridge program it has (python3 > socat > nc > python). */
+async function probeBridgeKind(conn, ids = {}) {
+  let stdout = '';
+  try {
+    const result = await conn.exec(BRIDGE_PROBE_COMMAND, { timeoutMs: 8_000 });
+    stdout = String(result && result.stdout ? result.stdout : '');
+  } catch (err) {
+    throw new SshError({
+      hostId: ids.hostId ?? '',
+      stage: 'bridge',
+      message: 'cannot probe jump host "' + (ids.jumpHostId ?? '') + '" for a bridge program: ' + err.message,
+      cause: err,
+    });
+  }
+  const kind = stdout.trim().split(/\s+/).pop() || 'NONE';
+  const known = ['PY3', 'SOCAT', 'NC', 'PY'];
+  if (kind !== 'NONE' && known.indexOf(kind) === -1) {
+    // A login banner or a non-POSIX shell can put arbitrary text on stdout.
+    throw new SshError({
+      hostId: ids.hostId ?? '',
+      stage: 'bridge',
+      message: 'unexpected bridge probe output from "' + (ids.jumpHostId ?? '') + '": ' + stdout.trim().slice(0, 120),
+    });
+  }
+  if (kind === 'NONE') {
+    throw new SshError({
+      hostId: ids.hostId ?? '',
+      stage: 'bridge',
+      message: 'jump host "' + (ids.jumpHostId ?? '') + '" has no nc/socat/python3; set bridgeCommand explicitly or use another transport',
+    });
+  }
+  return kind;
+}
+
 /** First conventional private key under ~/.ssh, in OpenSSH preference order. */
 export async function defaultIdentity(home = os.homedir()) {
   for (const name of ['id_ed25519', 'id_ecdsa', 'id_rsa']) {
@@ -1052,7 +1241,7 @@ const POOL_CAPACITY_WAIT_MS = 15_000;
  * Ordered milestones of one connection test. The host reports timestamps for
  * the ones it reached; `buildTestSteps` turns them into UI-ready rows.
  */
-export const TEST_CONNECTION_STEPS = ['tcp', 'handshake', 'hostkey', 'auth', 'exec', 'sftp'];
+export const TEST_CONNECTION_STEPS = ['tcp', 'bridge', 'handshake', 'hostkey', 'auth', 'exec', 'sftp'];
 
 /**
  * Separate deadline for the optional SFTP probe. SFTP is not required for a
@@ -1098,7 +1287,9 @@ export function classifyTestFailure(err) {
   if (err && err.isHostKeyUnknown) return 'hostkey';
   const stage = err && typeof err.stage === 'string' ? err.stage : '';
   if (stage === 'verify-host-key') return 'hostkey';
+  if (stage === 'bridge') return 'bridge';
   const message = String(err && err.message ? err.message : err || '').toLowerCase();
+  if (/bridge/.test(message)) return 'bridge';
   if (/host key|verification failed|known_hosts/.test(message)) return 'hostkey';
   if (/authentication|permission denied|publickey|password|no auth/.test(message)) return 'auth';
   if (/handshake|kex|algorithm|no matching|protocol/.test(message)) return 'handshake';
@@ -1139,10 +1330,14 @@ export class SshPool {
     this.sftpProbeTimeoutMs = Number.isFinite(options.sftpProbeTimeoutMs) && options.sftpProbeTimeoutMs > 0
       ? options.sftpProbeTimeoutMs
       : SFTP_PROBE_TIMEOUT_MS;
+    this.bridgeKinds = new Map(); // jump host id -> bridge kind detected once
   }
 
   /** Build the transport factory for one host: jump tunnel, ProxyCommand process, or direct. */
-  async _sock(cfg, seen) {
+  async _sock(cfg, seen, onStage) {
+    // jumpExec runs a forwarder inside the jump host; it is the only transport
+    // that works when that sshd sets AllowTcpForwarding no.
+    if (cfg.jumpExec) return this._execBridge(cfg, seen, onStage);
     // ProxyJump wins when both are configured, matching the editor hint and the
     // terminal path. A ProxyCommand imported from ssh_config must not silently
     // override a jump host the user picked in the connection manager.
@@ -1167,6 +1362,59 @@ export class SshPool {
         });
       });
     };
+  }
+
+  /**
+   * Transport that opens one exec channel on the jump host and uses it as the
+   * target socket. Exec is not a forwarding channel, so AllowTcpForwarding no
+   * does not apply.
+   * @param cfg - resolved HostConfig carrying jumpExec and optional bridgeCommand.
+   * @param seen - host ids already on this chain (cycle detection).
+   * @param onStage - optional progress reporter for the 'bridge' milestone.
+   * @returns a factory opening one bridge channel.
+   */
+  async _execBridge(cfg, seen, onStage) {
+    const jumpCfg = this.getHost(cfg.jumpExec);
+    if (!jumpCfg) {
+      throw new SshError({ hostId: cfg.id ?? '', stage: 'bridge', message: 'jump host "' + cfg.jumpExec + '" is not configured' });
+    }
+    let jumpConn;
+    try {
+      jumpConn = await this._acquire(jumpCfg, seen);
+    } catch (err) {
+      // A host-key prompt must still reach the UI untouched; anything else means
+      // the target transport never started, so report it as a bridge failure.
+      if (err instanceof SshError && err.isHostKeyUnknown) throw err;
+      throw new SshError({
+        hostId: cfg.id ?? '',
+        stage: 'bridge',
+        message: 'cannot reach jump host "' + (jumpCfg.id ?? cfg.jumpExec) + '": ' + (err && err.message ? err.message : String(err)),
+        cause: err,
+      });
+    }
+    // The bridge channel lives on this connection; evicting it would cut the
+    // target session, so keep it out of the capacity eviction set.
+    jumpConn.isJump = true;
+    const command = cfg.bridgeCommand
+      ? expandProxyCommand(cfg.bridgeCommand, { host: cfg.host, port: cfg.port ?? 22, user: cfg.user })
+      : await this._resolveBridge(jumpConn, cfg);
+    return async () => {
+      await jumpConn.connect(); // reconnect the jump if it dropped
+      const channel = await openBridgeChannel(jumpConn.client, command, { hostId: cfg.id ?? '', jumpHostId: jumpCfg.id ?? '' });
+      if (typeof onStage === 'function') onStage('bridge');
+      return channel;
+    };
+  }
+
+  /** Detect the jump host's bridge program once per host and reuse it. */
+  async _resolveBridge(jumpConn, cfg) {
+    const jumpId = String(jumpConn.id ?? '');
+    let kind = this.bridgeKinds.get(jumpId);
+    if (!kind) {
+      kind = await probeBridgeKind(jumpConn, { hostId: cfg.id ?? '', jumpHostId: jumpId });
+      this.bridgeKinds.set(jumpId, kind);
+    }
+    return buildBridgeCommand(kind, { host: cfg.host, port: cfg.port ?? 22 });
   }
 
   async acquire(cfg) {
@@ -1278,7 +1526,9 @@ export class SshPool {
     }
     await this._ensureCapacity(cfg);
     const sock = await this._sock(cfg, seen);
-    const conn = new SshConn(cfg, { sock });
+    // A bridge channel is a remote process: tie its lifetime to this connection.
+    const bridge = wrapBridgeSock(sock, cfg);
+    const conn = new SshConn(cfg, { sock: bridge.sock, onSockTeardown: bridge.teardown || undefined });
     conn.lastUsed = Date.now();
     this.conns.set(id, conn);
     try {
@@ -1320,9 +1570,12 @@ export class SshPool {
     const seen = new Set([resolved.id]);
     let conn = null;
     try {
-      const sock = await this._sock(resolved, seen);
+      const sock = await this._sock(resolved, seen, mark);
       if (sock !== undefined) mark('tcp');
-      conn = new SshConn(resolved, { sock, onStage: mark });
+      // Same ownership as the pool: a failed test must not leave a forwarder
+      // running on a jump connection that is pinned and never evicted.
+      const bridge = wrapBridgeSock(sock, resolved);
+      conn = new SshConn(resolved, { sock: bridge.sock, onStage: mark, onSockTeardown: bridge.teardown || undefined });
       await conn.connect();
 
       // The session channel is the cheapest proof that the account can actually

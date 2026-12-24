@@ -30,7 +30,7 @@
 // `done` with a concrete reason, which BrowserTerminal publishes as
 // `info.error` in the native terminal panel.
 import { PassThrough } from 'node:stream';
-import { HOST_KEY_UNKNOWN_STAGE, SshConn, shellQuoteSingle } from './pool.js';
+import { HOST_KEY_UNKNOWN_STAGE, SshConn, shellQuoteSingle, wrapBridgeSock } from './pool.js';
 
 /** Marks a handle produced by the ssh2 fallback (tests and diagnostics). */
 export const SSH2_TERMINAL = Symbol('dsh-remote-workspace.ssh2-terminal');
@@ -285,7 +285,11 @@ export function createSsh2Terminal(options = {}) {
     const sock = pool && typeof pool.sockFor === 'function' ? await pool.sockFor(cfg) : undefined;
     if (settled || closing) return;
     signal?.throwIfAborted?.();
-    const conn = new SshConn(cfg, { sock });
+    // A jumpExec bridge is a process running on the jump host: tie its lifetime
+    // to this terminal connection, otherwise a failed start or a closed tab
+    // leaves the bridge behind on the jump host.
+    const bridge = wrapBridgeSock(sock, cfg);
+    const conn = new SshConn(cfg, { sock: bridge.sock, onSockTeardown: bridge.teardown || undefined });
     connection = conn;
     await conn.connect();
     if (settled || closing) {

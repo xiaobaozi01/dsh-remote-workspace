@@ -50,6 +50,11 @@ export const HostConfigSchema = z.object({
   keepaliveIntervalMs: z.number().min(1_000).default(15_000).describe('keepalive 间隔(ms)'),
   proxyJump: z.string().optional().describe('跳板机 host id（指向另一台已配置主机，可链式多跳）'),
   proxyCommand: z.string().optional().describe('在本机执行的 ProxyCommand（与 OpenSSH 相同，支持 %h/%p/%r）'),
+  // jumpExec: run a one-shot bridge process INSIDE the jump host over an exec
+  // channel instead of asking its sshd for a direct-tcpip forward. This is the
+  // only transport that works when the jump host sets AllowTcpForwarding no.
+  jumpExec: z.string().optional().describe('跳板机 host id：在该主机内 exec 一次性桥接进程（不申请 SSH 转发通道）'),
+  bridgeCommand: z.string().optional().describe('可选：在跳板机执行的桥接命令，支持 %h/%p；留空自动探测 nc/socat/python3'),
 });
 
 /**

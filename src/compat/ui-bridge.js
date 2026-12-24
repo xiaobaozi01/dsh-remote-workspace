@@ -590,9 +590,15 @@ export function installTerminal(subprocess, pool, options = {}) {
  * rather than silently switching transports.
  */
 async function spawnRemoteTerminal({ state, original, spec, target, host, remoteCwd }) {
-  if (String(host.proxyJump ?? '').trim() !== '') {
+  // Both jump transports need the ssh2 terminal: a local `ssh -tt` line cannot
+  // reproduce a per-hop stored credential chain, nor a bridge process that runs
+  // inside the jump host (jumpExec).
+  const proxyJump = String(host.proxyJump ?? '').trim();
+  const jumpExec = String(host.jumpExec ?? '').trim();
+  if (proxyJump !== '' || jumpExec !== '') {
     try {
-      state.logger?.info?.('[dsh-remote-workspace] jump host configured; using the ssh2 terminal transport for '
+      state.logger?.info?.('[dsh-remote-workspace] ' + (jumpExec !== '' ? 'jump bridge' : 'jump host')
+        + ' configured; using the ssh2 terminal transport for '
         + String(host.user || '') + '@' + String(host.host || ''));
     } catch { /* logging is best effort */ }
     return createSsh2Terminal({

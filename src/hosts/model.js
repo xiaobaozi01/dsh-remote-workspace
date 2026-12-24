@@ -454,6 +454,18 @@ export function mergeHostPatch(current, patch, id) {
   } else if (cur.proxyCommand) {
     next.proxyCommand = cur.proxyCommand;
   }
+  if (p.jumpExec !== undefined) {
+    const jumpExec = String(p.jumpExec).trim();
+    if (jumpExec) next.jumpExec = jumpExec;
+  } else if (cur.jumpExec) {
+    next.jumpExec = cur.jumpExec;
+  }
+  if (p.bridgeCommand !== undefined) {
+    const bridgeCommand = String(p.bridgeCommand).trim();
+    if (bridgeCommand) next.bridgeCommand = bridgeCommand;
+  } else if (cur.bridgeCommand) {
+    next.bridgeCommand = cur.bridgeCommand;
+  }
   return next;
 }
 
@@ -491,6 +503,17 @@ export function validateHostConfig(host) {
   if (host.proxyJump !== undefined) {
     const jump = String(host.proxyJump).trim();
     if (jump && jump === String(host.id ?? '')) errors.proxyJump = 'self';
+  }
+  // jumpExec is mutually exclusive with proxyJump: an implicit precedence (the
+  // way proxyJump currently shadows proxyCommand) would silently dial the wrong
+  // topology when a host is migrated from one mode to the other.
+  const jumpExec = String(host.jumpExec ?? '').trim();
+  if (jumpExec) {
+    if (jumpExec === String(host.id ?? '')) errors.jumpExec = 'self';
+    else if (String(host.proxyJump ?? '').trim()) errors.jumpExec = 'conflict';
+  }
+  if (host.bridgeCommand !== undefined && CONTROL_CHARS.test(String(host.bridgeCommand))) {
+    errors.bridgeCommand = 'controlChars';
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return { ok: true, value: host };
@@ -606,6 +629,10 @@ export function mergeTestConfig(cfg, stored) {
   if (proxyJump) merged.proxyJump = proxyJump;
   const proxyCommand = c.proxyCommand !== undefined ? String(c.proxyCommand).trim() : String(s?.proxyCommand ?? '').trim();
   if (proxyCommand) merged.proxyCommand = proxyCommand;
+  const jumpExec = c.jumpExec !== undefined ? String(c.jumpExec).trim() : String(s?.jumpExec ?? '').trim();
+  if (jumpExec) merged.jumpExec = jumpExec;
+  const bridgeCommand = c.bridgeCommand !== undefined ? String(c.bridgeCommand).trim() : String(s?.bridgeCommand ?? '').trim();
+  if (bridgeCommand) merged.bridgeCommand = bridgeCommand;
   return merged;
 }
 

@@ -94,6 +94,8 @@ function connectionShape(host) {
     String(h.knownHostsPath ?? ''),
     String(h.proxyJump ?? ''),
     String(h.proxyCommand ?? ''),
+    String(h.jumpExec ?? ''),
+    String(h.bridgeCommand ?? ''),
     Number(h.connectTimeoutMs ?? 0),
     Number(h.keepaliveIntervalMs ?? 0),
   ]);
@@ -594,7 +596,10 @@ export class SshRemoteService extends Service {
       for (const [candidateId, host] of Object.entries(hosts)) {
         if (affected.has(candidateId)) continue;
         const jump = host && typeof host.proxyJump === 'string' ? host.proxyJump.trim() : '';
-        if (jump && affected.has(jump)) {
+        // A jumpExec hop is just as much a dependency: the target's transport is
+        // a process started on that host, so changing the hop must drop the target.
+        const jumpExec = host && typeof host.jumpExec === 'string' ? host.jumpExec.trim() : '';
+        if ((jump && affected.has(jump)) || (jumpExec && affected.has(jumpExec))) {
           affected.add(candidateId);
           grew = true;
         }

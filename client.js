@@ -623,11 +623,30 @@ window.__ModuleLoader__.load({
       "err.conflict": "主机配置已在其他位置被修改。请重新加载后重试。",
       "err.passwordRequired": "请填写登录密码",
       "err.keyRequired": "请填写私钥路径",
+      "err.jumpExecConflict": "已配置跳板机（ProxyJump），不能再选择跳板机内桥接",
+      "err.jumpExecSelf": "不能把当前主机自身作为跳板机",
+      "err.jumpExecRequired": "请选择跳板机",
+      "err.jumpExecStale": "所选跳板机已不存在，请重新选择",
       "field.proxyJump": "跳板机（ProxyJump）",
       "field.proxyJumpNone": "直连（不使用跳板）",
-      "field.proxyJumpHint": "选择另一台已配置的主机作为跳板；跳板机自身也可以再配跳板，形成多跳。",
+      "field.proxyJumpHint": "选择另一台已配置的主机作为跳板；跳板机自身也可以再配跳板，形成多跳。若跳板机禁用了 SSH 端口转发，请改用跳板机内桥接。",
       "field.proxyCommand": "ProxyCommand（可选）",
-      "field.proxyCommandHint": "在本机通过 /bin/sh 执行，支持 %h/%p/%r；与 ProxyJump 同时配置时优先 ProxyJump。",
+      "field.proxyCommandHint": "在本机通过 /bin/sh 执行，支持 %h/%p/%r；优先级：跳板机内桥接 > ProxyJump > ProxyCommand。",
+      "field.connMode": "连接方式",
+      "field.connModeDirect": "直连",
+      "field.connModeJump": "经由跳板机",
+      "field.connModeProxyCommand": "本机 ProxyCommand",
+      "field.connModeBridge": "跳板机内桥接",
+      "field.connModeDirectHint": "直接连接目标机的 SSH 端口。",
+      "field.connModeJumpHint": "经由另一台已配置主机转发（ProxyJump），需要跳板机允许 TCP 转发。",
+      "field.connModeProxyCommandHint": "在本机通过 /bin/sh 执行 ProxyCommand，依赖本机有可用的桥接程序。",
+      "field.connModeBridgeHint": "在跳板机内 exec 一次性桥接进程，不申请端口转发；适用于禁用了 TCP 转发的跳板机。",
+      "field.jumpExec": "跳板机（jump exec）",
+      "field.jumpExecNone": "请选择跳板机",
+      "field.jumpExecHint": "选择另一台已配置主机，在该主机内执行桥接命令；适用于禁用了 SSH 端口转发的跳板机。",
+      "field.bridgeCommand": "桥接命令（可选）",
+      "field.bridgeCommandPh": "留空自动探测",
+      "field.bridgeCommandHint": "在跳板机上执行，支持 %h/%p；留空则自动探测 nc/socat/python3。",
       "detectJumpMissing": "跳板机「{alias}」尚未导入，请先导入它",
       "detectJumpPending": "有 {count} 台主机的跳板机未就绪，暂未导入",
       "hostsCount": "{count} 台主机",
@@ -697,6 +716,7 @@ window.__ModuleLoader__.load({
       "conn.time.yesterday": "昨天",
       "conn.time.daysAgo": "{n} 天前",
       "conn.viaJump": "跳板机",
+      "conn.viaBridge": "桥接",
       "conn.testTitle": "测试 SSH 连接",
       "conn.testSubtitle": "检查连通性、身份认证和 SFTP 能力。",
       "conn.testSuccess": "测试成功",
@@ -717,6 +737,7 @@ window.__ModuleLoader__.load({
       "conn.unknownError": "连接失败，请检查地址、端口和认证凭据。",
       "conn.errorHint": "请检查用户名、密码、私钥或服务器认证策略（如是否启用密码登录、是否限制来源 IP 等）。",
       "conn.fail.tcp": "TCP 网络连接失败",
+      "conn.fail.bridge": "跳板机内桥接失败",
       "conn.fail.handshake": "SSH 协议握手失败",
       "conn.fail.hostkey": "主机密钥校验失败",
       "conn.fail.auth": "身份认证失败",
@@ -724,6 +745,10 @@ window.__ModuleLoader__.load({
       "conn.fail.sftp": "SFTP 子系统不可用",
       "conn.step.tcp": "TCP 网络连接",
       "conn.step.tcpDesc": "连接服务器的 SSH 端口",
+      "conn.step.jumpTcp": "到达跳板机",
+      "conn.step.jumpTcpDesc": "连接跳板机的 SSH 端口",
+      "conn.step.bridge": "跳板桥接",
+      "conn.step.bridgeDesc": "在跳板机上启动一次性桥接进程（不申请端口转发）",
       "conn.step.handshake": "SSH 协议握手",
       "conn.step.handshakeDesc": "协商 SSH 协议版本、加密算法与会话参数",
       "conn.step.hostkey": "主机密钥校验",
@@ -1326,11 +1351,30 @@ window.__ModuleLoader__.load({
       "err.tooLong": "At most 40 characters",
       "err.controlChars": "Contains invalid control characters",
       "err.conflict": "This host was changed elsewhere. Reload and try again.",
+      "err.jumpExecConflict": "A jump host (ProxyJump) is already set; the jump-host bridge cannot be combined with it",
+      "err.jumpExecSelf": "A host cannot use itself as the jump host",
+      "err.jumpExecRequired": "Select a jump host",
+      "err.jumpExecStale": "The selected jump host no longer exists; choose another",
       "field.proxyJump": "Jump host (ProxyJump)",
       "field.proxyJumpNone": "Direct connection",
-      "field.proxyJumpHint": "Use another configured host as a jump box; that host may itself have a jump host for multi-hop chains.",
+      "field.proxyJumpHint": "Use another configured host as a jump box; that host may itself have a jump host for multi-hop chains. If the jump host disables SSH port forwarding, use the jump-host bridge instead.",
       "field.proxyCommand": "ProxyCommand (optional)",
-      "field.proxyCommandHint": "Runs through /bin/sh on this machine, supports %h/%p/%r; ProxyJump wins when both are set.",
+      "field.proxyCommandHint": "Runs through /bin/sh on this machine, supports %h/%p/%r; precedence: jump-host bridge > ProxyJump > ProxyCommand.",
+      "field.connMode": "Connection mode",
+      "field.connModeDirect": "Direct",
+      "field.connModeJump": "Via jump host",
+      "field.connModeProxyCommand": "Local ProxyCommand",
+      "field.connModeBridge": "Jump-host bridge",
+      "field.connModeDirectHint": "Connect straight to the target's SSH port.",
+      "field.connModeJumpHint": "Forward through another configured host (ProxyJump); the jump host must allow TCP forwarding.",
+      "field.connModeProxyCommandHint": "Run a ProxyCommand through /bin/sh on this machine; requires a local bridge program.",
+      "field.connModeBridgeHint": "Exec a one-shot bridge process on the jump host instead of requesting port forwarding; works when TCP forwarding is disabled.",
+      "field.jumpExec": "Jump host (jump exec)",
+      "field.jumpExecNone": "Select a jump host",
+      "field.jumpExecHint": "Run the bridge command inside another configured host; use it when the jump host disables SSH port forwarding.",
+      "field.bridgeCommand": "Bridge command (optional)",
+      "field.bridgeCommandPh": "Empty = auto-detect",
+      "field.bridgeCommandHint": "Runs on the jump host, supports %h/%p; when empty, nc/socat/python3 are auto-detected.",
       "detectJumpMissing": "Jump host “{alias}” is not imported yet — import it first",
       "detectJumpPending": "{count} host(s) still need their jump host imported",
       "hostsCount": "{count} host(s)",
@@ -1400,6 +1444,7 @@ window.__ModuleLoader__.load({
       "conn.time.yesterday": "yesterday",
       "conn.time.daysAgo": "{n} d ago",
       "conn.viaJump": "Jump host",
+      "conn.viaBridge": "Bridge",
       "conn.testTitle": "Test SSH Connection",
       "conn.testSubtitle": "Check reachability, authentication and SFTP capability.",
       "conn.testSuccess": "Test passed",
@@ -1420,6 +1465,7 @@ window.__ModuleLoader__.load({
       "conn.unknownError": "Connection failed. Check the address, port and credentials.",
       "conn.errorHint": "Check the user name, password, private key or server authentication policy (password login, source-IP restrictions, etc.).",
       "conn.fail.tcp": "TCP connection failed",
+      "conn.fail.bridge": "Jump-host bridge failed",
       "conn.fail.handshake": "SSH handshake failed",
       "conn.fail.hostkey": "Host key verification failed",
       "conn.fail.auth": "Authentication failed",
@@ -1427,6 +1473,10 @@ window.__ModuleLoader__.load({
       "conn.fail.sftp": "SFTP subsystem unavailable",
       "conn.step.tcp": "TCP network",
       "conn.step.tcpDesc": "Connect to the server's SSH port",
+      "conn.step.jumpTcp": "Reach the jump host",
+      "conn.step.jumpTcpDesc": "Connect to the jump host's SSH port",
+      "conn.step.bridge": "Jump bridge",
+      "conn.step.bridgeDesc": "Start a one-shot bridge process on the jump host (no port forwarding)",
       "conn.step.handshake": "SSH handshake",
       "conn.step.handshakeDesc": "Negotiate protocol version, ciphers and session parameters",
       "conn.step.hostkey": "Host key verification",
@@ -1625,7 +1675,11 @@ window.__ModuleLoader__.load({
       var newPassword = String(form && form.newPassword != null ? form.newPassword : '').trim();
       var hasStoredPassword = !!(options && options.hasStoredPassword === true);
       var folderId = String(form && form.folderId != null ? form.folderId : '').trim();
+      var bridgeCommand = String(form && form.bridgeCommand != null ? form.bridgeCommand : '').trim();
       var port = normalizePort(form && form.port);
+      var jumpExec = String(form && form.jumpExec != null ? form.jumpExec : '').trim();
+      var proxyJump = String(form && form.proxyJump != null ? form.proxyJump : '').trim();
+      var currentHostId = options && options.currentHostId != null ? String(options.currentHostId) : '';
       if (!name) errors.name = 'required';
       if (!host) errors.host = 'required';
       else if (host.includes(' ')) errors.host = 'noSpaces';
@@ -1635,6 +1689,18 @@ window.__ModuleLoader__.load({
       if (authType === 'key' && privateKeyPath === '') errors.privateKeyPath = 'keyRequired';
       if (folderId.length > MAX_FOLDER_ID_LENGTH) errors.folderId = 'tooLong';
       else if (CONTROL_CHARS.test(folderId)) errors.folderId = 'controlChars';
+      // Mirrors validateHostConfig: a pasted multi-line command must fail here
+      // with a field-level error instead of a raw 'bridgeCommand=controlChars'.
+      if (CONTROL_CHARS.test(bridgeCommand)) errors.bridgeCommand = 'controlChars';
+      // jumpExec and proxyJump are mutually exclusive: the transport layer would
+      // otherwise prefer one silently, so the conflict is reported instead.
+      var knownHostIds = options && Array.isArray(options.hostIds) ? options.hostIds : null;
+      if (jumpExec && proxyJump) errors.jumpExec = 'conflict';
+      else if (jumpExec && currentHostId && jumpExec === currentHostId) errors.jumpExec = 'self';
+      else if (jumpExec && knownHostIds && knownHostIds.indexOf(jumpExec) === -1) errors.jumpExec = 'stale';
+      // Bridge mode without a jump host would silently save as a direct
+      // connection (jumpExec:''), which reads as "my bridge does nothing".
+      else if (!jumpExec && form && form.connMode === 'bridge') errors.jumpExec = 'required';
       if (Object.keys(errors).length > 0) return { ok: false, errors: errors };
       return { ok: true, value: { name: name, host: host, port: port, user: user, authType: authType, privateKeyPath: privateKeyPath, folderId: folderId } };
     }
@@ -1694,12 +1760,20 @@ window.__ModuleLoader__.load({
       var folderId = String(form && form.folderId != null ? form.folderId : '').trim();
       if (folderId) cfg.folderId = folderId;
       if (form && form.knownHostsPath != null && String(form.knownHostsPath).trim()) cfg.knownHostsPath = String(form.knownHostsPath).trim();
-      // proxyJump / proxyCommand are sent even when empty: mergeHostPatch reads an
-      // explicit '' as "clear this field", while a missing key means "keep the stored
-      // value" (partial patches). Omitting them here made clearing a jump host
-      // impossible — save silently kept the old one.
-      if (form) cfg.proxyJump = String(form.proxyJump != null ? form.proxyJump : '').trim();
-      if (form) cfg.proxyCommand = String(form.proxyCommand != null ? form.proxyCommand : '').trim();
+      // Transport fields are always sent: mergeHostPatch reads an explicit '' as
+      // "clear this field" while a missing key means "keep the stored value".
+      // Only the active mode carries a value; the other three go out as '' so the
+      // modes stay mutually exclusive on the wire without the form having to
+      // destroy what the user typed.
+      if (form) {
+        var connMode = form.connMode || (form.jumpExec ? 'bridge'
+          : form.proxyJump ? 'jump'
+          : form.proxyCommand ? 'proxyCommand' : 'direct');
+        cfg.proxyJump = connMode === 'jump' ? String(form.proxyJump != null ? form.proxyJump : '').trim() : '';
+        cfg.proxyCommand = connMode === 'proxyCommand' ? String(form.proxyCommand != null ? form.proxyCommand : '').trim() : '';
+        cfg.jumpExec = connMode === 'bridge' ? String(form.jumpExec != null ? form.jumpExec : '').trim() : '';
+        cfg.bridgeCommand = connMode === 'bridge' ? String(form.bridgeCommand != null ? form.bridgeCommand : '').trim() : '';
+      }
       if (form && form.connectTimeoutMs) cfg.connectTimeoutMs = Number(form.connectTimeoutMs);
       return cfg;
     }
@@ -2083,6 +2157,12 @@ window.__ModuleLoader__.load({
         host && host.user ? String(host.user) : '',
         auth.type ? String(auth.type) : '',
         auth.privateKeyPath ? String(auth.privateKeyPath) : '',
+        // Transport fields are part of the identity: switching between direct,
+        // jump and bridge must invalidate a stored "last test passed".
+        host && host.proxyJump ? String(host.proxyJump) : '',
+        host && host.proxyCommand ? String(host.proxyCommand) : '',
+        host && host.jumpExec ? String(host.jumpExec) : '',
+        host && host.bridgeCommand ? String(host.bridgeCommand) : '',
       ].join('\u0000');
     }
 
@@ -2332,7 +2412,7 @@ window.__ModuleLoader__.load({
         testingSeq += 1;
         var targetFolder = typeof folderId === 'string' ? folderId : '';
         if (targetFolder && !(store.getSnapshot().folders || {})[targetFolder]) targetFolder = '';
-        set({ form: { mode: 'add' }, formData: { name: '', host: '', port: '22', user: '', folderId: targetFolder, authType: 'password', privateKeyPath: '', newPassword: '', rememberPassword: true, proxyJump: '', proxyCommand: '' }, formErrors: {}, testResult: null, testDialog: null, error: null });
+        set({ form: { mode: 'add' }, formData: { name: '', host: '', port: '22', user: '', folderId: targetFolder, authType: 'password', privateKeyPath: '', newPassword: '', rememberPassword: true, proxyJump: '', proxyCommand: '', connMode: 'direct', jumpExec: '', bridgeCommand: '' }, formErrors: {}, testResult: null, testDialog: null, error: null });
       }
       function beginEdit(id) {
         testingSeq += 1;
@@ -2351,8 +2431,15 @@ window.__ModuleLoader__.load({
             privateKeyPath: (host.auth && host.auth.type === 'key' && host.auth.privateKeyPath) || '',
             newPassword: '',
             rememberPassword: true,
+            // jumpExec wins over proxyJump when a stored config somehow has both:
+            // the two modes are mutually exclusive and the form shows only one.
             proxyJump: host.proxyJump || '',
             proxyCommand: host.proxyCommand || '',
+            connMode: host.jumpExec ? 'bridge'
+              : host.proxyJump ? 'jump'
+              : host.proxyCommand ? 'proxyCommand' : 'direct',
+            jumpExec: host.jumpExec || '',
+            bridgeCommand: host.jumpExec ? (host.bridgeCommand || '') : '',
           },
           formErrors: {},
           testResult: null,
@@ -2368,7 +2455,7 @@ window.__ModuleLoader__.load({
         if (!snap.form) return;
         var id = snap.form.mode === 'edit' ? snap.form.id : null;
         var hasStoredPassword = id ? isHostSecretSet(snap.secrets, id) : false;
-        var validated = validateHostForm(snap.formData, { hasStoredPassword: hasStoredPassword });
+        var validated = validateHostForm(snap.formData, { hasStoredPassword: hasStoredPassword, currentHostId: id, hostIds: Object.keys(snap.hosts || {}) });
         if (!validated.ok) { set({ formErrors: validated.errors }); return; }
         var host = buildHostConfig(snap.formData, id, snap.formData.newPassword || '');
         var previousHost = id && snap.hosts ? snap.hosts[id] : null;
@@ -2681,7 +2768,7 @@ window.__ModuleLoader__.load({
         var snap = store.getSnapshot();
         var id = snap.form && snap.form.mode === 'edit' ? snap.form.id : null;
         var hasStoredPassword = id ? isHostSecretSet(snap.secrets, id) : false;
-        var validated = validateHostForm(snap.formData, { hasStoredPassword: hasStoredPassword });
+        var validated = validateHostForm(snap.formData, { hasStoredPassword: hasStoredPassword, currentHostId: id, hostIds: Object.keys(snap.hosts || {}) });
         if (!validated.ok) { set({ formErrors: validated.errors }); return; }
         var cfg = buildHostConfig(snap.formData, id, snap.formData.newPassword || '');
         var seq = ++testingSeq;
@@ -3792,6 +3879,9 @@ window.__ModuleLoader__.load({
       ".tkx-auth-choice{display:flex;align-items:center;justify-content:center;gap:6px;min-height:30px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary,#59606a);font:inherit;font-size:11px;cursor:pointer}",
       ".tkx-auth-choice:hover{color:var(--dsw-alias-label-primary,#1f2329)}",
       ".tkx-auth-choice.is-active{background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2329);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}",
+      ".tkx-mode-choices{grid-template-columns:repeat(4,minmax(0,1fr))}",
+      ".tkx-mode-choices .tkx-auth-choice{font-size:10.5px;line-height:14px;padding:3px 4px;text-align:center}",
+      ".tkx-mode-choices .tkx-auth-choice span{min-width:0}",
       ".tkx-auth-body{display:flex;flex-direction:column;gap:8px}",
       ".tkx-auth-note{display:flex;align-items:flex-start;gap:9px;padding:10px;border:1px solid var(--dsw-alias-border-l1,#e7e7ea);border-radius:8px;background:var(--dsw-alias-bg-layer-1,#f6f6f7);color:var(--dsw-alias-brand-primary,#3f7cff)}",
       ".tkx-auth-note div{display:flex;flex-direction:column;gap:2px;min-width:0}",
@@ -10272,7 +10362,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'tkx-conn-chips' },
           h(AuthChip, { host: host, t: t }),
           folder ? h('span', { className: 'tkx-chip' }, h(FolderGlyph, { size: 11 }), folder) : null,
-          host.proxyJump ? h('span', { className: 'tkx-chip tkx-chip-muted' }, t('conn.viaJump')) : null),
+          host.jumpExec ? h('span', { className: 'tkx-chip tkx-chip-muted' }, t('conn.viaBridge'))
+            : host.proxyJump ? h('span', { className: 'tkx-chip tkx-chip-muted' }, t('conn.viaJump')) : null),
         h('div', { className: 'tkx-conn-foot' },
           h('span', { className: 'tkx-conn-status ' + status.tone },
             testing ? h(IconLoadingOutlineRegular, { size: 12 }) : null,
@@ -10329,11 +10420,13 @@ window.__ModuleLoader__.load({
 
     var TEST_STEP_IDS = ['tcp', 'handshake', 'hostkey', 'auth', 'exec', 'sftp'];
 
-    function testStepTitle(t, id) {
+    function testStepTitle(t, id, bridge) {
+      if (id === 'tcp' && bridge) return t('conn.step.jumpTcp');
       return t('conn.step.' + id);
     }
 
-    function testStepDesc(t, id) {
+    function testStepDesc(t, id, bridge) {
+      if (id === 'tcp' && bridge) return t('conn.step.jumpTcpDesc');
       return t('conn.step.' + id + 'Desc');
     }
 
@@ -10360,19 +10453,34 @@ window.__ModuleLoader__.load({
      * step may claim success before the server actually reported it. Once the
      * result arrives the real per-step statuses are rendered.
      */
-    function connectionTestSteps(result) {
-      if (result && Array.isArray(result.steps) && result.steps.length > 0) return result.steps;
+    // The bridge step exists only for jumpExec hosts. The server sends the real
+    // step list; this fallback covers the dialog before the result arrives.
+    function testStepIds(host) {
+      var ids = TEST_STEP_IDS.slice();
+      if (host && host.jumpExec) ids.splice(1, 0, 'bridge');
+      return ids;
+    }
+
+    function connectionTestSteps(result, host) {
+      var ids = testStepIds(host);
+      if (result && Array.isArray(result.steps) && result.steps.length > 0) {
+        // The server always reports the full step list (it includes `bridge`);
+        // hide steps this host can never reach, otherwise every direct host
+        // shows a permanently skipped "jump bridge" row.
+        var kept = result.steps.filter(function (step) { return ids.indexOf(step.id) !== -1; });
+        return kept.length > 0 ? kept : result.steps;
+      }
       if (result && result.ok) {
-        return TEST_STEP_IDS.map(function (id) {
+        return ids.map(function (id) {
           return { id: id, status: id === 'sftp' && result.sftpOk === false ? 'warning' : 'ok', ms: null };
         });
       }
       if (result) {
-        return TEST_STEP_IDS.map(function (id, index) {
+        return ids.map(function (id, index) {
           return { id: id, status: index === 0 ? 'failed' : 'skipped', ms: null };
         });
       }
-      return TEST_STEP_IDS.map(function (id) {
+      return ids.map(function (id) {
         return { id: id, status: 'pending', ms: null };
       });
     }
@@ -10384,7 +10492,7 @@ window.__ModuleLoader__.load({
       var result = dialog.result || null;
       var testing = !!dialog.testing && !result;
       var ok = !!(result && result.ok);
-      var steps = connectionTestSteps(result);
+      var steps = connectionTestSteps(result, dialog.host || {});
       var failed = null;
       for (var i = 0; i < steps.length; i += 1) if (steps[i].status === 'failed') { failed = steps[i]; break; }
       var host = dialog.host || {};
@@ -10428,8 +10536,8 @@ window.__ModuleLoader__.load({
                 return h('div', { key: step.id, className: 'tkx-step is-' + step.status },
                   h('span', { className: 'tkx-step-mark' }, testStepMark(step.status)),
                   h('div', { className: 'tkx-step-text' },
-                    h('span', { className: 'tkx-step-title' }, testStepTitle(t, step.id)),
-                    h('span', { className: 'tkx-step-desc' }, testStepDesc(t, step.id))),
+                    h('span', { className: 'tkx-step-title' }, testStepTitle(t, step.id, !!host.jumpExec)),
+                    h('span', { className: 'tkx-step-desc' }, testStepDesc(t, step.id, !!host.jumpExec))),
                   h('span', { className: 'tkx-step-pill ' + step.status }, testStepStatusLabel(t, step.status)),
                   h('span', { className: 'tkx-step-ms' }, step.ms != null ? step.ms + ' ms' : '—'));
               })),
@@ -10574,7 +10682,15 @@ window.__ModuleLoader__.load({
       var setAdvanced = advancedState[1];
       var formRef = React.useRef(null);
       React.useEffect(function () {
-        if (open) { setMounted(true); setClosing(false); setAdvanced(false); return; }
+        if (open) {
+          setMounted(true);
+          setClosing(false);
+          // Jump/proxy settings live in the advanced section: start expanded when
+          // the host already uses one, so an edit shows what is configured.
+          var initial = (props.state && props.state.formData) || {};
+          setAdvanced(!!(initial.jumpExec || initial.proxyJump || initial.proxyCommand));
+          return;
+        }
         if (!mounted) return undefined;
         setClosing(true);
         var timer = setTimeout(function () { setMounted(false); setClosing(false); }, 170);
@@ -10592,7 +10708,13 @@ window.__ModuleLoader__.load({
       // first invalid field in visual order, once per error set.
       React.useEffect(function () {
         if (!open || !errors) return;
-        var order = ['name', 'host', 'port', 'user', 'newPassword', 'privateKeyPath', 'folderId'];
+        // The jumpExec message sits in the advanced section; expand it so the
+        // failure is not hidden behind the collapsed toggle.
+        if (errors.jumpExec) setAdvanced(true);
+      }, [errors, open]);
+      React.useEffect(function () {
+        if (!open || !errors) return;
+        var order = ['name', 'host', 'port', 'user', 'newPassword', 'privateKeyPath', 'folderId', 'jumpExec'];
         var first = null;
         for (var i = 0; i < order.length; i += 1) if (errors[order[i]]) { first = order[i]; break; }
         if (!first || !formRef.current) return;
@@ -10602,19 +10724,55 @@ window.__ModuleLoader__.load({
           node.focus();
           if (typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
         } catch (e) {}
-      }, [errors, open]);
+      }, [errors, open, advanced]);
 
       if (!mounted || !form) return null;
       var editing = form.mode === 'edit';
       var secretSet = editing && isHostSecretSet(snap.secrets, form.id);
-      var err = function (key) { return errors[key] ? t('err.' + errors[key]) : null; };
+      var err = function (key) {
+        if (!errors[key]) return null;
+        // jumpExec reuses the generic 'conflict' / 'self' codes; render them with
+        // jump-specific wording instead of the stale-config message.
+        if (key === 'jumpExec' && errors[key] === 'conflict') return t('err.jumpExecConflict');
+        if (key === 'jumpExec' && errors[key] === 'self') return t('err.jumpExecSelf');
+        if (key === 'jumpExec' && errors[key] === 'required') return t('err.jumpExecRequired');
+        if (key === 'jumpExec' && errors[key] === 'stale') return t('err.jumpExecStale');
+        return t('err.' + errors[key]);
+      };
       var authType = data.authType === 'password' ? 'password' : data.authType === 'agent' ? 'agent' : 'key';
+      // The connection mode is form state: a mode with no host picked yet cannot
+      // be inferred from the fields alone. Fall back to inference for old data.
+      var connMode = data.connMode || (data.jumpExec ? 'bridge'
+        : data.proxyJump ? 'jump'
+        : data.proxyCommand ? 'proxyCommand' : 'direct');
+      var modeHintKey = connMode === 'bridge' ? 'field.connModeBridgeHint'
+        : connMode === 'jump' ? 'field.connModeJumpHint'
+        : connMode === 'proxyCommand' ? 'field.connModeProxyCommandHint'
+        : 'field.connModeDirectHint';
+      function setConnMode(mode) {
+        // Only the mode changes. Values typed for the other modes stay in the
+        // form (a mis-click must not wipe them); buildHostConfig decides what is
+        // sent: the active mode's value and an explicit '' for the rest.
+        props.patchForm({ connMode: mode });
+      }
+      function connModeChoice(id, label) {
+        return h('button', {
+          type: 'button',
+          className: 'tkx-auth-choice' + (connMode === id ? ' is-active' : ''),
+          'aria-pressed': connMode === id,
+          onClick: function () { setConnMode(id); },
+        }, h('span', null, label));
+      }
 
       var jumpOptions = [{ value: '', label: t('field.proxyJumpNone') }];
       (props.hosts || []).forEach(function (candidate) {
         if (!candidate || candidate.id === (form && form.id)) return;
         jumpOptions.push({ value: candidate.id, label: displayHostTitle(candidate) });
       });
+      // Same host list, different empty label: proxyJump means "direct", whereas
+      // an empty jumpExec while in bridge mode is simply "not chosen yet".
+      var bridgeOptions = jumpOptions.slice();
+      bridgeOptions[0] = { value: '', label: t('field.jumpExecNone') };
       var folderOptions = [{ value: '', label: t('field.folderRoot') }];
       var folderMap = props.state.folders || {};
       var folderEntries = [];
@@ -10713,12 +10871,27 @@ window.__ModuleLoader__.load({
                 h('span', { className: 'tkx-advanced-hint' }, advanced ? t('conn.advancedHide') : t('conn.advancedShow'))),
               advanced ? h('div', { className: 'tkx-form-grid tkx-advanced-body' },
                 h('div', { className: 'dsh-field tkx-col-6' },
+                  h('div', { className: 'dsh-field-label' }, t('field.connMode')),
+                  h('div', { className: 'tkx-auth-choices tkx-mode-choices' },
+                    connModeChoice('direct', t('field.connModeDirect')),
+                    connModeChoice('jump', t('field.connModeJump')),
+                    connModeChoice('proxyCommand', t('field.connModeProxyCommand')),
+                    connModeChoice('bridge', t('field.connModeBridge'))),
+                  h('div', { className: 'dsh-hint' }, t(modeHintKey))),
+                connMode === 'jump' ? h('div', { className: 'dsh-field tkx-col-6' },
                   h('div', { className: 'dsh-field-label' }, t('field.proxyJump')),
-                  h(SelectMenu, { value: data.proxyJump || '', options: jumpOptions, onChange: function (v) { props.patchForm({ proxyJump: v }); } })),
-                h('div', { className: 'dsh-field tkx-col-6' },
+                  h(SelectMenu, { value: data.proxyJump || '', options: jumpOptions, onChange: function (v) { props.patchForm({ proxyJump: v }); } }),
+                  h('div', { className: 'dsh-hint' }, t('field.proxyJumpHint'))) : null,
+                connMode === 'proxyCommand' ? h('div', { className: 'dsh-field tkx-col-6' },
                   h('div', { className: 'dsh-field-label' }, t('field.proxyCommand')),
-                  h(Input, { value: data.proxyCommand || '', placeholder: 'ssh -W %h:%p bastion', onChange: function (e) { props.patchForm({ proxyCommand: e.currentTarget.value }); } })),
-                h('div', { className: 'dsh-hint tkx-col-6' }, t('field.proxyCommandHint'))) : null)),
+                  h(Input, { value: data.proxyCommand || '', placeholder: 'ssh -W %h:%p bastion', onChange: function (e) { props.patchForm({ proxyCommand: e.currentTarget.value }); } }),
+                  h('div', { className: 'dsh-hint' }, t('field.proxyCommandHint'))) : null,
+                connMode === 'bridge' ? h('div', { className: 'tk-col-6', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                  h(Field, { field: 'jumpExec', kind: 'select', span: 6, label: t('field.jumpExec'), value: data.jumpExec || '', options: bridgeOptions, onChange: function (v) { props.patchForm({ jumpExec: v }); }, error: err('jumpExec') }),
+                  h('div', { className: 'dsh-hint' }, t('field.jumpExecHint'))) : null,
+                connMode === 'bridge' ? h('div', { className: 'tk-col-6', style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                  h(Field, { field: 'bridgeCommand', span: 6, label: t('field.bridgeCommand'), value: data.bridgeCommand || '', placeholder: t('field.bridgeCommandPh'), onChange: function (v) { props.patchForm({ bridgeCommand: v }); }, error: err('bridgeCommand') }),
+                  h('div', { className: 'dsh-hint' }, t('field.bridgeCommandHint'))) : null) : null)),
           h('footer', { className: 'tkx-dialog-foot tkx-editor-foot' },
             h(Button, {
               variant: 'ghost', size: 'sm', disabled: saving || testing,
