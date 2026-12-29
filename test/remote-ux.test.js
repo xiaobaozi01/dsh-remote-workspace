@@ -60,6 +60,31 @@ test('connection error is one line with a details action', () => {
   assert.match(source, /t\('remoteFiles\.errorDetail'\)/);
 });
 
+test('connection test dialog labels every literal key in both locales', () => {
+  function block(start, end) {
+    const from = source.indexOf(start);
+    const to = source.indexOf(end, from);
+    assert.ok(from >= 0 && to > from, 'could not find source block: ' + start);
+    return source.slice(from, to);
+  }
+
+  function keys(text) {
+    return new Set([...text.matchAll(/^\s*"([^"]+)"\s*:/gm)].map((match) => match[1]));
+  }
+
+  const zh = keys(block('var ZH = {', 'var EN = {'));
+  const en = keys(block('var EN = {', 'var SSH_ZH = {'));
+  const dialog = block('function ConnectionTestDialog(props)', 'function IconActivityGlyph(props)');
+  const referenced = new Set([...dialog.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]));
+
+  for (const key of referenced) {
+    assert.ok(zh.has(key), `Chinese settings.ssh dictionary is missing ${key}`);
+    assert.ok(en.has(key), `English settings.ssh dictionary is missing ${key}`);
+  }
+  assert.ok(referenced.has('testing'));
+  assert.match(dialog, /var overall = testing \? t\('testing'\) :/);
+});
+
 test('owner column is last and aligned with the header owner label', () => {
   assert.match(source, /className: 'rw-col-perm'[\s\S]{0,300}className: 'rw-col-owner'/);
   assert.match(source, /React\.createElement\('span', \{ key: 'perm', className: 'rw-perm-col'/);

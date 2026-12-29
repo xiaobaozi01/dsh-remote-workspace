@@ -10501,7 +10501,7 @@ window.__ModuleLoader__.load({
         : authMode === 'agent' ? t('field.authAgent') : t('field.authKey');
       var timeout = Math.max(1, Math.round(Number(host.connectTimeoutMs || 10000) / 1000));
       var sftpWarn = !testing && ok && result && result.sftpOk === false;
-      var overall = testing ? t('conn.testing') : ok ? (sftpWarn ? t('conn.testWarn') : t('conn.testSuccess')) : t('conn.testFailed');
+      var overall = testing ? t('testing') : ok ? (sftpWarn ? t('conn.testWarn') : t('conn.testSuccess')) : t('conn.testFailed');
       var tone = testing ? 'running' : ok ? (sftpWarn ? 'warn' : 'ok') : 'fail';
       return h(Modal, {
         open: true,
