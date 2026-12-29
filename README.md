@@ -52,7 +52,7 @@ Leave the other entries in place and retry the installation. The plugin works wi
 ## Quick start
 
 1. Open **SSH Connections**. Add or import a host and select **Test connection**. Verify the server's fingerprint before trusting it on the first connection.
-2. Start a new session, choose the SSH host, and select a directory as the workspace.
+2. Start a new session, choose the SSH host, and select a directory as the workspace. You can also edit the directory field directly: enter an absolute path or a `~/` path and press Enter. **Home** still returns to the home directory on the server.
 3. Open **Workspace files** from the right sidebar's **+** menu, or choose **Terminal** in the session header. To share a log with the agent, type `@logs/app.log` and select the file.
 
 If Better Sidebar is enabled, look for **Files** in the right sidebar. Its bottom workbench can also browse the remote workspace.

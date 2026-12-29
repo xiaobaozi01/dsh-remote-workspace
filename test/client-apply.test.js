@@ -1703,6 +1703,88 @@ test('remote numeric permissions keep special bits', () => {
   assert.equal(internals.remoteNumericPermissions({ permissions: 'drwxr-sr-x' }), '2755');
 });
 
+test('remote directory drafts accept literal absolute and home-relative POSIX paths', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const norm = internals.normalizeRemoteDirDraft;
+  assert.deepEqual(norm('/srv/project/', '/home/deploy'), { ok: true, path: '/srv/project' });
+  assert.deepEqual(norm('  /srv//a/../b/./  ', '/home/deploy'), { ok: true, path: '/srv/b' });
+  assert.deepEqual(norm('/', '/home/deploy'), { ok: true, path: '/' });
+  assert.deepEqual(norm('/../../../etc', '/home/deploy'), { ok: true, path: '/etc' });
+  assert.deepEqual(norm('~', '/home/deploy'), { ok: true, path: '/home/deploy' });
+  assert.deepEqual(norm('~/work/../项目 一', '/home/deploy'), { ok: true, path: '/home/deploy/项目 一' });
+  assert.deepEqual(norm('/data/my project', '/home/deploy'), { ok: true, path: '/data/my project' });
+  assert.deepEqual(norm('', '/home/deploy'), { ok: false, reason: 'empty' });
+  assert.deepEqual(norm('relative/path', '/home/deploy'), { ok: false, reason: 'absolute' });
+  assert.deepEqual(norm('~other', '/home/deploy'), { ok: false, reason: 'absolute' });
+  assert.deepEqual(norm('~', ''), { ok: false, reason: 'home-unknown' });
+  assert.deepEqual(norm('/bad\u0000path', '/home/deploy'), { ok: false, reason: 'invalid' });
+  assert.deepEqual(norm('/srv/project\n', '/home/deploy'), { ok: false, reason: 'invalid' });
+});
+
+test('remote picker failures get stable categories with authentication checked before permission', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const kind = (value, path) => internals.remotePickerFailureKind(value, path);
+  assert.equal(kind('listRemoteDir: remote path does not exist'), 'notFound');
+  assert.equal(kind('SSH_FX_NO_SUCH_FILE'), 'notFound');
+  assert.equal(kind('listRemoteDir: remote path is not a directory'), 'notDirectory');
+  assert.equal(kind('ENOTDIR: not a directory'), 'notDirectory');
+  assert.equal(kind('remote: Permission denied'), 'permission');
+  assert.equal(kind('SSH_FX_PERMISSION_DENIED'), 'permission');
+  assert.equal(kind('All configured authentication methods failed'), 'auth');
+  assert.equal(kind('Permission denied (publickey,password).'), 'auth');
+  assert.equal(kind('Permission denied, please try again.'), 'auth');
+  assert.equal(kind('host key mismatch for example.com'), 'hostKey');
+  assert.equal(kind('Host denied (verification failed)'), 'hostKey');
+  assert.equal(kind('connect ECONNREFUSED 127.0.0.1:22'), 'connection');
+  assert.equal(kind('getaddrinfo ENOTFOUND example.invalid'), 'connection');
+  assert.equal(kind('Timed out while waiting for handshake'), 'timeout');
+  assert.equal(kind('too many open SSH connections (max 4)'), 'limit');
+  assert.equal(kind('Unable to start subsystem: sftp'), 'unsupported');
+  assert.equal(kind('ENAMETOOLONG: file name too long'), 'tooLong');
+  assert.equal(kind('ELOOP: too many levels of symbolic links'), 'loop');
+  assert.equal(kind('File already exists'), 'exists');
+  assert.equal(kind('EROFS: read-only file system'), 'readOnly');
+  assert.equal(kind('ENOSPC: no space left on device'), 'diskFull');
+  assert.equal(kind('SSH_FX_FAILURE'), 'server');
+  assert.equal(kind('something completely different'), 'unknown');
+  assert.equal(kind({ message: 'Access denied', stage: 'auth' }), 'auth');
+  assert.equal(kind({ message: 'Access denied', sftpStatus: 3 }), 'permission');
+  assert.equal(kind({ message: 'Permission denied', sftpStatus: 4 }), 'permission');
+  assert.equal(kind('connection closed by remote host'), 'connection');
+});
+
+test('remote picker classification ignores keywords that only occur in the target path', () => {
+  const internals = loaded.factory(requireStub).__internals;
+  const kind = internals.remotePickerFailureKind;
+  assert.equal(kind('/srv/timeout: Permission denied', '/srv/timeout'), 'permission');
+  assert.equal(kind('/srv/auth: Permission denied', '/srv/auth'), 'permission');
+  assert.equal(kind({ message: '/srv/connection refused: Permission denied', stage: 'sftp-stat' }, '/srv/connection refused'), 'permission');
+  assert.equal(internals.remotePickerIssueRetryable('permission'), true);
+  assert.equal(internals.remotePickerIssueRetryable('unknown'), true);
+  assert.equal(internals.remotePickerIssueRetryable('hostKey'), false);
+  assert.equal(internals.remotePickerIssueRetryable('unsupported'), false);
+  assert.equal(internals.remotePickerIssueRetryable('invalid'), false);
+});
+
+test('picker error explanations exist in both languages for every category and operation', () => {
+  const zhStart = code.indexOf('var SSH_ZH = {');
+  const enStart = code.indexOf('var SSH_EN = {');
+  const enEnd = code.indexOf('// ---------- pure model helpers', enStart);
+  assert.ok(zhStart >= 0 && enStart > zhStart && enEnd > enStart);
+  const keysIn = (source) => new Set([...source.matchAll(/"((?:pickerErr\.|path)[^"]*)":/g)].map((match) => match[1]));
+  const zh = keysIn(code.slice(zhStart, enStart));
+  const en = keysIn(code.slice(enStart, enEnd));
+  assert.deepEqual([...zh].sort(), [...en].sort());
+  for (const operation of ['browse', 'home', 'hosts', 'create', 'adopt']) {
+    assert.ok(zh.has('pickerErr.title.' + operation), 'missing operation title: ' + operation);
+  }
+  for (const kind of ['notFound', 'notDirectory', 'permission', 'auth', 'hostKey', 'timeout', 'connection',
+    'limit', 'unsupported', 'tooLong', 'loop', 'exists', 'readOnly', 'diskFull', 'server', 'invalid', 'unknown']) {
+    assert.ok(zh.has('pickerErr.kind.' + kind + '.reason'), 'missing reason: ' + kind);
+    assert.ok(zh.has('pickerErr.kind.' + kind + '.hint'), 'missing hint: ' + kind);
+  }
+});
+
 test('the right-side SFTP panel keeps its own column labels', () => {
   assert.match(code, /column\('name', t\('remoteFiles\.colName'\), t\('remoteFiles\.sortByName'\)\)/);
   assert.match(code, /column\('mtime', t\('remoteFiles\.colModified'\), t\('remoteFiles\.sortByMtime'\)\)/);

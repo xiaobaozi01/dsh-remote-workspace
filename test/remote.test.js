@@ -271,7 +271,7 @@ test('listRemoteDir lists via SFTP with ls metadata and sorts directories first,
     { name: 'beta.txt', type: 'file', size: 5, mtime: 2, longname: '-rw-r--r-- 1 u g 5 Jan 1 00:00 beta.txt', mode: 0o100644, uid: 1, gid: 2 },
     { name: 'Gamma', type: 'dir', size: 0, mtime: 3, longname: 'drwxr-xr-x 2 u g 0 Jan 1 00:00 Gamma', mode: 0o040755, uid: 1, gid: 2 },
   ];
-  const conn = { sftp: async () => ({ listDir }), fs: async () => ({ listDir }), exec: async () => ({ code: 0, stdout: '', stderr: '' }) };
+  const conn = { sftp: async () => ({ listDir }), fs: async () => ({ stat: async () => ({ type: 'directory' }), listDir }), exec: async () => ({ code: 0, stdout: '', stderr: '' }) };
   let acquired = null;
   const { ctx, svc } = makeBrowseService(makeBrowsePool(conn, (cfg) => { acquired = cfg; }), makeHostsTable({ h1: M4_HOST }), { h1: M4_HOST });
   const result = await svc.listRemoteDir('h1', '/data');
@@ -282,6 +282,21 @@ test('listRemoteDir lists via SFTP with ls metadata and sorts directories first,
   assert.equal(result[0].group, 'g');
   assert.equal(result[0].links, '2');
   assert.deepEqual(acquired, { ...M4_HOST, id: 'h1' }); // acquire uses STORED config
+  ctx.dispose?.();
+});
+
+test('listRemoteDir validates that its target is a directory before listing', async () => {
+  let listCalls = 0;
+  const conn = { fs: async () => ({
+    stat: async (path) => path === '/data' ? { type: 'directory' }
+      : path === '/file' ? { type: 'file' } : undefined,
+    listDir: async () => { listCalls += 1; return []; },
+  }) };
+  const { ctx, svc } = makeBrowseService(makeBrowsePool(conn), makeHostsTable({ h1: M4_HOST }), { h1: M4_HOST });
+  assert.deepEqual(await svc.listRemoteDir('h1', '/data'), []);
+  await assert.rejects(() => svc.listRemoteDir('h1', '/file'), (err) => err instanceof SshError && err.stage === 'sftp-readdir' && /not a directory/.test(err.message));
+  await assert.rejects(() => svc.listRemoteDir('h1', '/missing'), (err) => err instanceof SshError && err.stage === 'sftp-readdir' && /does not exist/.test(err.message));
+  assert.equal(listCalls, 1);
   ctx.dispose?.();
 });
 

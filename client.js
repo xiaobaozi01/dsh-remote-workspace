@@ -1506,6 +1506,54 @@ window.__ModuleLoader__.load({
       "hostPh": "选择主机…",
       "noHosts": "还没有可用主机。请先到左侧栏「SSH 连接」添加一台。",
       "home": "主目录",
+      "pathLabel": "远端目录路径",
+      "pathPh": "绝对路径或 ~/路径",
+      "pathEmpty": "请输入目录路径，例如 /home/me/project",
+      "pathAbsolute": "请输入以 / 开头的完整路径，或使用 ~/ 开头的路径",
+      "pathInvalid": "路径中包含不可见的控制字符，请重新复制或输入",
+      "pathHomeUnknown": "还没有取得这台主机的主目录，请输入以 / 开头的完整路径",
+      "pickerErr.title.browse": "无法打开文件夹",
+      "pickerErr.title.home": "无法确定主目录",
+      "pickerErr.title.hosts": "无法读取主机列表",
+      "pickerErr.title.create": "无法新建文件夹",
+      "pickerErr.title.adopt": "无法将此文件夹设为工作区",
+      "pickerErr.target": "目标位置：",
+      "pickerErr.technical": "技术信息",
+      "pickerErr.homeAbsolute": "也可以直接在上方填写以 / 开头的完整路径继续。",
+      "pickerErr.kind.notFound.reason": "服务器上找不到这个文件夹。",
+      "pickerErr.kind.notFound.hint": "请检查路径拼写和大小写，或点「主目录」重新选择。",
+      "pickerErr.kind.notDirectory.reason": "这个路径指向文件或其他内容，不是文件夹。",
+      "pickerErr.kind.notDirectory.hint": "请改填它所在的文件夹路径。",
+      "pickerErr.kind.permission.reason": "当前 SSH 账号没有权限读取这个文件夹。",
+      "pickerErr.kind.permission.hint": "需要该文件夹的读取权限，以及进入上级目录的权限。请换用有权限的账号，或请管理员调整权限。",
+      "pickerErr.kind.auth.reason": "连接主机时 SSH 登录失败，尚未开始读取文件夹。",
+      "pickerErr.kind.auth.hint": "请在左侧栏的「SSH 连接」中检查用户名、密码或密钥，然后重试。",
+      "pickerErr.kind.hostKey.reason": "服务器返回的主机密钥与之前保存的不一致，已停止连接。",
+      "pickerErr.kind.hostKey.hint": "请先确认服务器是否重装过系统或更换过密钥；确认安全后再更新信任记录。",
+      "pickerErr.kind.timeout.reason": "主机没有及时响应。",
+      "pickerErr.kind.timeout.hint": "请检查网络或稍后重试。",
+      "pickerErr.kind.connection.reason": "无法连接到主机，文件夹尚未打开。",
+      "pickerErr.kind.connection.hint": "请检查主机地址、端口、网络或代理设置，然后重试。",
+      "pickerErr.kind.limit.reason": "这台主机的 SSH 连接数已达到上限。",
+      "pickerErr.kind.limit.hint": "关闭一些远程会话或终端后重试。",
+      "pickerErr.kind.unsupported.reason": "已连接主机，但服务器不支持浏览目录。",
+      "pickerErr.kind.unsupported.hint": "请联系管理员确认服务器允许 SFTP 或远程命令执行。",
+      "pickerErr.kind.tooLong.reason": "路径太长，服务器无法打开。",
+      "pickerErr.kind.tooLong.hint": "请缩短路径，或进入上级目录后再选择。",
+      "pickerErr.kind.loop.reason": "路径中的符号链接形成了循环，无法打开。",
+      "pickerErr.kind.loop.hint": "请检查链接指向，或改用其他路径。",
+      "pickerErr.kind.exists.reason": "这个位置已经有同名文件或文件夹。",
+      "pickerErr.kind.exists.hint": "请换一个名称。",
+      "pickerErr.kind.diskFull.reason": "服务器磁盘空间不足。",
+      "pickerErr.kind.diskFull.hint": "请释放空间或联系管理员后重试。",
+      "pickerErr.kind.readOnly.reason": "服务器上的这个位置是只读的。",
+      "pickerErr.kind.readOnly.hint": "请选择可写入的位置，或请管理员调整权限。",
+      "pickerErr.kind.server.reason": "服务器没有完成这次请求。",
+      "pickerErr.kind.server.hint": "请稍后重试；如果仍然失败，请把技术信息发给管理员。",
+      "pickerErr.kind.invalid.reason": "服务器返回的结果不完整，无法继续。",
+      "pickerErr.kind.invalid.hint": "请重试；如果问题持续，请把技术信息发给管理员。",
+      "pickerErr.kind.unknown.reason": "主机返回了一个无法识别的错误。",
+      "pickerErr.kind.unknown.hint": "请检查路径、账号权限和 SSH 连接，或稍后重试。",
       "back": "返回",
       "retry": "重试",
       "use": "使用当前目录",
@@ -1517,10 +1565,7 @@ window.__ModuleLoader__.load({
       "filterPh": "筛选当前目录…",
       "filterClear": "清空筛选",
       "filterNone": "没有匹配项：{query}",
-      "loadHostsFailed": "无法读取主机列表",
-      "loadDirFailed": "无法读取远端文件夹",
       "placeholderFailed": "无法连接到此目录",
-      "remoteResolveError": "远程返回异常",
       "select.remote.emptyCTA": "去添加主机",
       "capHint": "此工作区的命令与文件在 {host} 上执行；技能脚本与 MCP 工具在本机执行。",
       "trust.title": "信任此主机？",
@@ -1569,6 +1614,54 @@ window.__ModuleLoader__.load({
       "hostPh": "Select a host…",
       "noHosts": "No hosts configured. Add one under SSH connections in the left sidebar first.",
       "home": "Home",
+      "pathLabel": "Remote directory path",
+      "pathPh": "An absolute path or ~/path",
+      "pathEmpty": "Enter a folder path, for example /home/me/project",
+      "pathAbsolute": "Enter a full path starting with /, or a path starting with ~/",
+      "pathInvalid": "The path contains invisible control characters. Paste or type it again.",
+      "pathHomeUnknown": "This host’s home directory isn’t known yet. Enter a full path starting with /.",
+      "pickerErr.title.browse": "Couldn’t open this folder",
+      "pickerErr.title.home": "Couldn’t determine the home directory",
+      "pickerErr.title.hosts": "Couldn’t load hosts",
+      "pickerErr.title.create": "Couldn’t create the folder",
+      "pickerErr.title.adopt": "Couldn’t use this folder as a workspace",
+      "pickerErr.target": "Location: ",
+      "pickerErr.technical": "Technical details",
+      "pickerErr.homeAbsolute": "You can also enter a full path starting with / above and continue.",
+      "pickerErr.kind.notFound.reason": "The server can’t find this folder.",
+      "pickerErr.kind.notFound.hint": "Check the spelling and capitalization, or use Home to choose again.",
+      "pickerErr.kind.notDirectory.reason": "This path points to a file or another non-folder item.",
+      "pickerErr.kind.notDirectory.hint": "Choose the folder that contains it instead.",
+      "pickerErr.kind.permission.reason": "The current SSH account doesn’t have permission to read this folder.",
+      "pickerErr.kind.permission.hint": "It needs read access to the folder and permission to enter its parent folders. Use an account with access, or ask an administrator to adjust the permissions.",
+      "pickerErr.kind.auth.reason": "SSH sign-in failed while connecting to the host; folder access hasn’t started.",
+      "pickerErr.kind.auth.hint": "Check the username, password, or key in SSH Connections in the left sidebar, then try again.",
+      "pickerErr.kind.hostKey.reason": "The host key returned by the server doesn’t match the saved key, so the connection stopped.",
+      "pickerErr.kind.hostKey.hint": "First confirm whether the server was reinstalled or its key changed. Update the trusted key only after you’re sure it’s safe.",
+      "pickerErr.kind.timeout.reason": "The host didn’t respond in time.",
+      "pickerErr.kind.timeout.hint": "Check your network or try again later.",
+      "pickerErr.kind.connection.reason": "Couldn’t connect to the host; the folder hasn’t opened.",
+      "pickerErr.kind.connection.hint": "Check the host address, port, network, or proxy settings, then try again.",
+      "pickerErr.kind.limit.reason": "This host has reached its SSH connection limit.",
+      "pickerErr.kind.limit.hint": "Close some remote sessions or terminals, then try again.",
+      "pickerErr.kind.unsupported.reason": "The host is connected but doesn’t support browsing folders.",
+      "pickerErr.kind.unsupported.hint": "Ask an administrator to confirm that SFTP or remote command execution is allowed.",
+      "pickerErr.kind.tooLong.reason": "The path is too long for the server to open.",
+      "pickerErr.kind.tooLong.hint": "Shorten the path or enter a parent folder first.",
+      "pickerErr.kind.loop.reason": "Symbolic links in this path form a loop, so it can’t be opened.",
+      "pickerErr.kind.loop.hint": "Check where the links point or use another path.",
+      "pickerErr.kind.exists.reason": "A file or folder with that name already exists here.",
+      "pickerErr.kind.exists.hint": "Choose a different name.",
+      "pickerErr.kind.diskFull.reason": "The server is out of disk space.",
+      "pickerErr.kind.diskFull.hint": "Free some space or ask an administrator, then try again.",
+      "pickerErr.kind.readOnly.reason": "This location on the server is read-only.",
+      "pickerErr.kind.readOnly.hint": "Choose a writable location or ask an administrator to adjust its permissions.",
+      "pickerErr.kind.server.reason": "The server didn’t complete the request.",
+      "pickerErr.kind.server.hint": "Try again later. If it keeps failing, send the technical details to an administrator.",
+      "pickerErr.kind.invalid.reason": "The server returned an incomplete result, so the action couldn’t continue.",
+      "pickerErr.kind.invalid.hint": "Try again; if the problem continues, send the technical details to an administrator.",
+      "pickerErr.kind.unknown.reason": "The host returned an error we don’t recognize.",
+      "pickerErr.kind.unknown.hint": "Check the path, account permissions, and SSH connection, or try again later.",
       "back": "Back",
       "retry": "Retry",
       "use": "Use this folder",
@@ -1580,10 +1673,7 @@ window.__ModuleLoader__.load({
       "filterPh": "Filter this folder…",
       "filterClear": "Clear filter",
       "filterNone": "No match for \u201c{query}\u201d",
-      "loadHostsFailed": "Couldn’t load hosts",
-      "loadDirFailed": "Couldn’t read the remote folder",
       "placeholderFailed": "Couldn’t connect to this folder",
-      "remoteResolveError": "the remote returned an error",
       "select.remote.emptyCTA": "Add a host",
       "capHint": "Commands and files in this workspace run on {host}; skill scripts and MCP tools run on this machine.",
       "trust.title": "Trust this host?",
@@ -3352,7 +3442,7 @@ window.__ModuleLoader__.load({
       ".dsh-remote-hostcontrol .dsh-select{flex:1;min-width:0;width:100%}",
       ".dsh-remote-hostcontrol .dsh-remote-hostswitch{flex:1;min-width:0;max-width:none}",
       ".dsh-remote-hostcontrol .dsh-remote-hostpill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".dsh-remote-navbar{display:flex;align-items:center;gap:6px;min-width:0}",
+      ".dsh-remote-navbar{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}",
       ".dsh-remote-back{display:inline-flex;align-items:center;gap:2px;flex:none;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary,#b8b8b8);font:inherit;font-size:12px;line-height:16px;cursor:pointer}",
       ".dsh-remote-back:hover:not(:disabled){color:var(--dsw-alias-label-primary,#e6e6e6)}",
       ".dsh-remote-back:disabled{opacity:.45;cursor:default}",
@@ -3367,6 +3457,21 @@ window.__ModuleLoader__.load({
       ".dsh-remote-host-option-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".dsh-remote-host-option-folder{flex:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,var(--dsw-alias-label-tertiary,#8b919b) 12%,transparent);color:var(--dsw-alias-label-tertiary,#8b919b);font-size:10px;line-height:14px;box-sizing:border-box}",
       ".dsh-remote-path{flex:1;min-width:0;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary,#b8b8b8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}",
+      ".dsh-remote-path-input{flex:1 1 180px;min-width:120px;height:26px;box-sizing:border-box;padding:0 7px;border:1px solid var(--dsw-alias-border-l2,#36373b);border-radius:6px;background:var(--dsw-alias-bg-layer-1,#1c1d21);color:var(--dsw-alias-label-primary,#e6e6e6);font:12px/16px ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}",
+      ".dsh-remote-path-input::placeholder{color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-path-input:focus{border-color:var(--dsw-alias-state-business-primary,#3b82f6);box-shadow:0 0 0 2px color-mix(in srgb,var(--dsw-alias-state-business-primary,#3b82f6) 18%,transparent)}",
+      ".dsh-remote-path-input:disabled{opacity:.6}",
+      ".dsh-remote-path-error{padding:0 2px;font-size:11px;line-height:15px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".dsh-remote-issue{display:flex;flex-direction:column;gap:4px;padding:10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 30%,transparent);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 10%,transparent);color:var(--dsw-alias-label-secondary,#b8b8b8);font-size:12px;line-height:18px}",
+      ".dsh-remote-issue-title{color:var(--dsw-alias-state-error-primary,#ef4444);font-size:13px;line-height:18px;font-weight:600}",
+      ".dsh-remote-issue-target{min-width:0;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#9a9a9a);overflow-wrap:anywhere}",
+      ".dsh-remote-issue-target code{color:var(--dsw-alias-label-secondary,#b8b8b8);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}",
+      ".dsh-remote-issue-copy,.dsh-remote-issue-hint{margin:0}",
+      ".dsh-remote-issue-hint{color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-issue-details{min-width:0}",
+      ".dsh-remote-issue-details summary{width:max-content;max-width:100%;cursor:pointer;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-issue-detail{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,#9a9a9a)}",
+      ".dsh-remote-issue-actions{display:flex;justify-content:flex-end;margin-top:2px}",
       ".dsh-remote-list{display:flex;flex-direction:column;gap:2px;width:100%;height:240px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden}",
       ".dsh-remote-row{display:flex;align-items:center;gap:8px;width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#e6e6e6);font-size:13px;line-height:18px;text-align:left;cursor:pointer}",
       ".dsh-remote-row-withmeta{display:grid;grid-template-columns:minmax(0,1fr) 78px 78px 66px;align-items:center;gap:8px}",
@@ -3879,6 +3984,9 @@ window.__ModuleLoader__.load({
       },
         React.createElement(StateDot, { state: state }),
         React.createElement("span", { className: "dsh-statusnote-text" }, props.text),
+        props.onRetry ? React.createElement(Button, {
+          variant: "ghost", size: "sm", onClick: props.onRetry
+        }, props.retryLabel || "Retry") : null,
         props.onDismiss ? React.createElement("button", {
           type: "button",
           "aria-label": dismissLabel,
@@ -11255,6 +11363,125 @@ window.__ModuleLoader__.load({
     // component owns the generation + reported refs (bumped on the open rising
     // edge during render — before the active tab's effects fire) and hands both
     // tabs the shared reportOutcome.
+    // Normalize the editable remote directory field. The path is deliberately a
+    // literal POSIX path: the only expansion is a leading "~" (or "~/") against
+    // the selected host's server-resolved home. Environment variables, globs,
+    // "~user" and relative paths are not interpreted.
+    function normalizeRemoteDirDraft(value, home) {
+      var raw = typeof value === 'string' ? value : '';
+      if (/[\u0000-\u001f\u007f]/.test(raw)) return { ok: false, reason: 'invalid' };
+      var text = raw.trim();
+      if (!text) return { ok: false, reason: 'empty' };
+      if (text === '~' || text.indexOf('~/') === 0) {
+        var base = typeof home === 'string' ? home : '';
+        if (!base || base.charAt(0) !== '/' || /[\u0000-\u001f\u007f]/.test(base)) {
+          return { ok: false, reason: 'home-unknown' };
+        }
+        text = text === '~' ? base : base.replace(/\/+$/, '') + '/' + text.slice(2);
+      }
+      if (text.charAt(0) !== '/') return { ok: false, reason: 'absolute' };
+      var segments = text.split('/');
+      var parts = [];
+      for (var i = 0; i < segments.length; i++) {
+        var segment = segments[i];
+        if (!segment || segment === '.') continue;
+        if (segment === '..') {
+          if (parts.length > 0) parts.pop();
+          continue;
+        }
+        parts.push(segment);
+      }
+      return { ok: true, path: '/' + parts.join('/') };
+    }
+
+    // The gateway only forwards an error message, so directory browsing gets a
+    // small, ordered classifier rather than rendering the transport error as
+    // the user-facing text. The raw message is kept for the technical-details
+    // disclosure. Strip the target path before matching so a folder named
+    // "auth" or "timeout" cannot change the diagnosis.
+    function remotePickerFailureMessage(value) {
+      if (typeof value === 'string') return value;
+      if (!value || typeof value !== 'object') return value == null ? '' : String(value);
+      if (value.error && typeof value.error === 'object' && typeof value.error.message === 'string') return value.error.message;
+      if (typeof value.message === 'string') return value.message;
+      if (value.rpcError && typeof value.rpcError === 'object' && typeof value.rpcError.message === 'string') return value.rpcError.message;
+      if (typeof value.error === 'string') return value.error;
+      return '';
+    }
+
+    function remotePickerFailureKind(value, path) {
+      var message = remotePickerFailureMessage(value);
+      var stage = value && typeof value === 'object' && typeof value.stage === 'string' ? value.stage : '';
+      var code = value && typeof value === 'object' && value.code != null ? String(value.code) : '';
+      var sftpStatus = value && typeof value === 'object' && Number.isInteger(value.sftpStatus) ? value.sftpStatus : null;
+      if (path && typeof path === 'string' && path.length > 1) message = message.split(path).join(' ');
+      var probe = message + ' ' + stage + ' ' + code;
+
+      if (stage === 'verify-host-key'
+        || /host[-_ ]?key|known_hosts|remote host identification has changed|verification failed/i.test(probe)) return 'hostKey';
+      if (stage === 'auth'
+        || /all configured authentication methods failed|authentication (?:failed|failure|error|rejected)|auth failed|unable to authenticate|no supported authentication methods|permission denied \(publickey|permission denied.*please try again|userauth|invalid (?:username|password|credentials)|incorrect password|bad password|login incorrect|password authentication failed|encrypted private key|too many authentication failures/i.test(probe)) return 'auth';
+      if (/too many open ssh connections|connection limit (?:reached|exceeded)|too many connections|maximum .*connections/i.test(probe)) return 'limit';
+      if (/ENAMETOOLONG|file name too long|path too long|name too long|路径太长|文件名过长/i.test(probe)) return 'tooLong';
+      if (/ELOOP|too many levels of symbolic links|symbolic links? .*loop|symbolic link.*loop|symlink loop|符号链接.*循环/i.test(probe)) return 'loop';
+      if (sftpStatus === 6 || sftpStatus === 7) return 'connection';
+      if (sftpStatus === 2) return 'notFound';
+      if (sftpStatus === 3) return 'permission';
+      if (sftpStatus === 8) return 'unsupported';
+      if (RF_TIMEOUT.test(probe)) return 'timeout';
+      if (stage === 'connect' || stage === 'handshake' || stage === 'tcp' || RF_CONNECTION.test(probe)
+        || /ENOTCONN|ECONNABORTED|EAI_AGAIN|could not connect|couldn.t connect|failed to connect|unable to connect|connection (?:closed|failed)|could not resolve|name or service not known|nodename nor servname/i.test(probe)) return 'connection';
+      if (/SSH_FX_NOT_A_DIRECTORY|not a directory|ENOTDIR|not a folder|不是目录|不是文件夹/i.test(probe)) return 'notDirectory';
+      if (RF_NOT_FOUND.test(probe) || /does not exist|no such directory|could not find|找不到/i.test(probe)) return 'notFound';
+      if (RF_PERMISSION_ERROR.test(probe)) return 'permission';
+      if (RF_ALREADY_EXISTS.test(probe)) return 'exists';
+      if (RF_READ_ONLY.test(probe)) return 'readOnly';
+      if (RF_DISK_FULL.test(probe)) return 'diskFull';
+      if (/subsystem.*sftp|sftp.*subsystem|sftp.*(?:unavailable|disabled|not available)|no sftp|exec channel.*(?:disabled|unavailable|not available)|channel open failure|administratively prohibited/i.test(probe)) return 'unsupported';
+      if (RF_UNSUPPORTED.test(probe)) return 'unsupported';
+      if (sftpStatus === 4 || RF_SFTP_FAILURE.test(probe)) return 'server';
+      return 'unknown';
+    }
+
+    function remotePickerIssueRetryable(kind) {
+      return kind !== 'hostKey' && kind !== 'unsupported' && kind !== 'tooLong'
+        && kind !== 'loop' && kind !== 'exists' && kind !== 'readOnly' && kind !== 'invalid';
+    }
+
+    function remotePickerIssue(operation, value, path, retry) {
+      return {
+        operation: operation || 'browse',
+        kind: remotePickerFailureKind(value, path),
+        detail: remotePickerFailureMessage(value),
+        path: typeof path === 'string' ? path : '',
+        retry: typeof retry === 'function' ? retry : null,
+      };
+    }
+
+    function PickerIssueCard(props) {
+      var issue = props.issue;
+      var t = props.t;
+      if (!issue) return null;
+      var kind = issue.kind || 'unknown';
+      var operation = issue.operation || 'browse';
+      var hint = t('pickerErr.kind.' + kind + '.hint');
+      if (operation === 'home' && (kind === 'invalid' || kind === 'unknown' || kind === 'server')) {
+        hint += ' ' + t('pickerErr.homeAbsolute');
+      }
+      return React.createElement('div', { className: 'dsh-remote-issue', role: 'alert' },
+        React.createElement('div', { className: 'dsh-remote-issue-title' }, t('pickerErr.title.' + operation)),
+        issue.path ? React.createElement('div', { className: 'dsh-remote-issue-target' },
+          t('pickerErr.target'), React.createElement('code', null, issue.path)) : null,
+        React.createElement('p', { className: 'dsh-remote-issue-copy' }, t('pickerErr.kind.' + kind + '.reason')),
+        React.createElement('p', { className: 'dsh-remote-issue-hint' }, hint),
+        issue.detail ? React.createElement('details', { className: 'dsh-remote-issue-details' },
+          React.createElement('summary', null, t('pickerErr.technical')),
+          React.createElement('div', { className: 'dsh-remote-issue-detail' }, issue.detail)) : null,
+        props.onRetry ? React.createElement('div', { className: 'dsh-remote-issue-actions' },
+          React.createElement(Button, { variant: 'outline', size: 'sm', onClick: props.onRetry }, t('retry'))) : null
+      );
+    }
+
     function LocalFlowBody(props) {
       var t = props.t;
       var busy = props.busy;
@@ -11640,16 +11867,37 @@ window.__ModuleLoader__.load({
       var loadingState = React.useState(false);
       var loading = loadingState[0];
       var setLoading = loadingState[1];
-      var errorState = React.useState(null);
-      var error = errorState[0];
-      var setError = errorState[1];
-      var loadErrorState = React.useState(null);
-      var loadError = loadErrorState[0];
-      var setLoadError = loadErrorState[1];
+      // Structured browse/selection issue; it also carries the retry callback
+      // for the exact failed operation. This replaces separate raw-error and
+      // retry-description states that could drift apart.
+      var issueState = React.useState(null);
+      var issue = issueState[0];
+      var setIssue = issueState[1];
+      var hostsIssueState = React.useState(null);
+      var hostsIssue = hostsIssueState[0];
+      var setHostsIssue = hostsIssueState[1];
       var adoptingState = React.useState(false);
       var adopting = adoptingState[0];
       var setAdopting = adoptingState[1];
       var autoBrowseRef = React.useRef(false);
+      // Every host resolve and directory listing takes a navigation token. A
+      // response is applied only while its token is still current, so a late
+      // listing from an earlier host/path cannot overwrite the latest choice.
+      var navSeqRef = React.useRef(0);
+      var pathInputRef = React.useRef(null);
+      var pendingPathFocusRef = React.useRef(false);
+      var pathDraftState = React.useState('');
+      var pathDraft = pathDraftState[0];
+      var setPathDraft = pathDraftState[1];
+      var pathErrorState = React.useState(null);
+      var pathError = pathErrorState[0];
+      var setPathError = pathErrorState[1];
+      var pathBlockedState = React.useState(false);
+      var pathBlocked = pathBlockedState[0];
+      var setPathBlocked = pathBlockedState[1];
+      var homePathState = React.useState('');
+      var homePath = homePathState[0];
+      var setHomePath = homePathState[1];
       // Type-ahead filter over the current directory. Cleared on every navigation
       // so the next folder always opens with its full listing.
       var filterState = React.useState('');
@@ -11703,15 +11951,15 @@ window.__ModuleLoader__.load({
         var gen = props.generationRef.current;
         setAdopting(false);
         setLoading(true);
-        setError(null);
-        setLoadError(null);
+        setIssue(null);
+        setHostsIssue(null);
         setPhase('hosts');
         call('listHosts').then(function (response) {
           if (gen !== props.generationRef.current) return;
           setLoading(false);
           if (!response || !response.ok) {
             setPhase('error');
-            setLoadError(messageOfRemote(response, t('loadHostsFailed')));
+            setHostsIssue(remotePickerIssue('hosts', response, '', reloadHosts));
             return;
           }
           var dict = (response.value && response.value.hosts) || {};
@@ -11745,7 +11993,7 @@ window.__ModuleLoader__.load({
           if (gen !== props.generationRef.current) return;
           setLoading(false);
           setPhase('error');
-          setLoadError(messageOf(err));
+          setHostsIssue(remotePickerIssue('hosts', err, '', reloadHosts));
         });
       }
       // On the open rising edge (component mounts with open=true): load the host
@@ -11754,45 +12002,69 @@ window.__ModuleLoader__.load({
         reloadHosts();
       }, []);
 
-      function listInto(host, path, history) {
+      function listInto(host, path, history, fromPath) {
         var gen = props.generationRef.current;
+        var seq = ++navSeqRef.current;
+        fromPath = fromPath === true;
+        var retryList = function () {
+          pendingPathFocusRef.current = fromPath;
+          listInto(host, path, history, fromPath);
+        };
         setLoading(true);
-        setError(null);
+        setIssue(null);
+        setPathError(null);
         setFilter('');
         setNewFolder(false);
         setNewFolderDraft('');
         setNewFolderError(null);
         call('listRemoteDir', host, path).then(function (response) {
-          if (gen !== props.generationRef.current) return;
+          if (gen !== props.generationRef.current || seq !== navSeqRef.current) return;
           setLoading(false);
           var hki = hostKeyInfoOf(response);
           if (hki) {
             // TOFU: directory-browse connection hits unknown; show the trust dialog,
             // then automatically retry listing the directory.
-            openTrust({ hostId: host, host: hki.host, port: hki.port, keyType: hki.keyType, fingerprint: hki.fingerprint, rawKeyBase64: hki.rawKeyBase64, retry: function () { listInto(host, path, history); } });
+            // A typed target is not confirmed until its retry lists successfully;
+            // cancelling trust must not leave the previous cwd adoptable under it.
+            if (fromPath) setPathBlocked(true);
+            openTrust({ hostId: host, host: hki.host, port: hki.port, keyType: hki.keyType, fingerprint: hki.fingerprint, rawKeyBase64: hki.rawKeyBase64, retry: function () { listInto(host, path, history, fromPath); } });
             return;
           }
           if (!response || !response.ok) {
-            setError(messageOfRemote(response, t('loadDirFailed') + ': ' + path));
+            setIssue(remotePickerIssue('browse', response, path, retryList));
+            if (fromPath) setPathBlocked(true);
             return;
           }
           setCwd(path);
           setStack(history);
           setEntries(Array.isArray(response.value) ? response.value : []);
+          setPathDraft(path);
+          setPathError(null);
+          setPathBlocked(false);
+          setIssue(null);
+          pendingPathFocusRef.current = false;
           setPhase('browse');
         }, function (err) {
-          if (gen !== props.generationRef.current) return;
+          if (gen !== props.generationRef.current || seq !== navSeqRef.current) return;
           setLoading(false);
-          setError(messageOf(err));
+          setIssue(remotePickerIssue('browse', err, path, retryList));
+          if (fromPath) setPathBlocked(true);
         });
       }
 
       function startBrowse(host) {
         var gen = props.generationRef.current;
+        var seq = ++navSeqRef.current;
+        var retryHome = function () { startBrowse(host); };
         setHostId(host);
         setPhase('browse');
         setLoading(true);
-        setError(null);
+        setIssue(null);
+        setPathError(null);
+        setPathBlocked(false);
+        setHomePath('');
+        setPathDraft('');
+        pendingPathFocusRef.current = false;
         // Never show the previous host's listing under the new host: on a resolve
         // failure it would stay visible, and Retry / "Use this folder" would act on
         // a path that was never listed on this host.
@@ -11804,7 +12076,7 @@ window.__ModuleLoader__.load({
         setNewFolderDraft('');
         setNewFolderError(null);
         call('resolveRemoteHome', host).then(function (home) {
-          if (gen !== props.generationRef.current) return;
+          if (gen !== props.generationRef.current || seq !== navSeqRef.current) return;
           var hki = hostKeyInfoOf(home);
           if (hki) {
             // TOFU: directory-browse connection hits unknown; show the trust dialog,
@@ -11818,15 +12090,24 @@ window.__ModuleLoader__.load({
           // it is an absolute path.
           var resolved = unwrapRemoteResponse(home);
           if (typeof resolved === 'string' && resolved.startsWith('/')) {
-            listInto(host, resolved, []);
+            setHomePath(resolved);
+            setPathDraft(resolved);
+            listInto(host, resolved, [], false);
           } else {
             setLoading(false);
-            setError(remoteResponseError(home, t('loadDirFailed') + '（' + t('remoteResolveError') + '）'));
+            if (home && home.ok === false) {
+              setIssue(remotePickerIssue('home', home, '', retryHome));
+            } else {
+              setIssue({
+                operation: 'home', kind: 'invalid',
+                detail: remotePickerFailureMessage(home), path: '', retry: retryHome,
+              });
+            }
           }
         }, function (err) {
-          if (gen !== props.generationRef.current) return;
+          if (gen !== props.generationRef.current || seq !== navSeqRef.current) return;
           setLoading(false);
-          setError(messageOf(err));
+          setIssue(remotePickerIssue('home', err, '', retryHome));
         });
       }
 
@@ -11835,20 +12116,61 @@ window.__ModuleLoader__.load({
         if (onSelectHost) onSelectHost(id);
         startBrowse(id);
       }
+      function pathInputMessage(reason) {
+        if (reason === 'empty') return t('pathEmpty');
+        if (reason === 'invalid') return t('pathInvalid');
+        if (reason === 'home-unknown') return t('pathHomeUnknown');
+        return t('pathAbsolute');
+      }
+      function submitPath() {
+        if (loading || adopting || busy || newFolderBusy) return;
+        setNewFolder(false);
+        setNewFolderDraft('');
+        setNewFolderError(null);
+        var parsed = normalizeRemoteDirDraft(pathDraft, homePath);
+        if (!parsed.ok) {
+          setPathError(parsed.reason);
+          setIssue(null);
+          setPathBlocked(true);
+          pendingPathFocusRef.current = true;
+          if (pathInputRef.current && typeof pathInputRef.current.focus === 'function') pathInputRef.current.focus();
+          return;
+        }
+        var target = parsed.path;
+        setPathError(null);
+        setIssue(null);
+        if (cwd && target === cwd) {
+          setPathDraft(cwd);
+          setPathBlocked(false);
+          pendingPathFocusRef.current = false;
+          if (filterRef.current && typeof filterRef.current.focus === 'function') filterRef.current.focus();
+          return;
+        }
+        // A typed jump is a navigation like opening a folder: keep the old
+        // directory in Back history and use the normalized target for the RPC.
+        var history = stack.slice();
+        if (cwd) history.push(cwd);
+        setPathDraft(target);
+        setPathBlocked(false);
+        pendingPathFocusRef.current = true;
+        listInto(hostId, target, history, true);
+      }
       function enterDir(entry) {
         if (!entry || entry.type !== 'dir' || loading || adopting || busy || !cwd) return;
+        pendingPathFocusRef.current = false;
         var next = stack.concat([cwd]);
         listInto(hostId, (cwd.endsWith('/') ? cwd : cwd + '/') + entry.name, next);
       }
       function toggleNewFolder() {
-        if (loading || adopting || busy) return;
+        if (loading || adopting || busy || pathBlocked) return;
         setNewFolderError(null);
         setNewFolderDraft('');
         setNewFolder(function (open) { return !open; });
       }
       function createRemoteFolder() {
         var name = String(newFolderDraft || '').trim();
-        if (!name || newFolderBusy || loading || adopting || busy || !cwd) return;
+        if (!name || newFolderBusy || loading || adopting || busy || pathBlocked || !cwd) return;
+        var targetPath = (cwd.endsWith('/') ? cwd : cwd + '/') + name;
         setNewFolderBusy(true);
         setNewFolderError(null);
         var gen = props.generationRef.current;
@@ -11856,12 +12178,12 @@ window.__ModuleLoader__.load({
           if (gen !== props.generationRef.current) return;
           setNewFolderBusy(false);
           if (!response || response.ok !== true) {
-            setNewFolderError(remoteResponseError(response, t('local.createFailed')));
+            setNewFolderError(remotePickerIssue('create', response, targetPath, createRemoteFolder));
             return;
           }
           var value = response.value;
           if (value && value.ok === false) {
-            setNewFolderError(value.message || t('local.createFailed'));
+            setNewFolderError(remotePickerIssue('create', value, targetPath, createRemoteFolder));
             return;
           }
           setNewFolder(false);
@@ -11871,39 +12193,51 @@ window.__ModuleLoader__.load({
         }, function (err) {
           if (gen !== props.generationRef.current) return;
           setNewFolderBusy(false);
-          setNewFolderError(messageOf(err));
+          setNewFolderError(remotePickerIssue('create', err, targetPath, createRemoteFolder));
         });
       }
       function goBack() {
         if (stack.length === 0 || loading || adopting) return;
+        pendingPathFocusRef.current = false;
         var history = stack.slice(0, -1);
         listInto(hostId, stack[stack.length - 1], history);
       }
       function goHome() {
         if (loading || adopting) return;
+        pendingPathFocusRef.current = false;
         startBrowse(hostId);
       }
       function retry() {
-        if (cwd && !loading && !adopting) listInto(hostId, cwd, stack);
+        if (!issue || loading || adopting || busy || newFolderBusy) return;
+        if (!remotePickerIssueRetryable(issue.kind) || typeof issue.retry !== 'function') return;
+        issue.retry();
+      }
+      function retryNewFolder() {
+        if (!newFolderError || newFolderBusy || loading || adopting || busy) return;
+        if (!remotePickerIssueRetryable(newFolderError.kind) || typeof newFolderError.retry !== 'function') return;
+        newFolderError.retry();
       }
       function adopt() {
-        if (!cwd || loading || adopting || busy) return;
+        if (!cwd || pathBlocked || loading || adopting || busy) return;
         var gen = props.generationRef.current;
         setAdopting(true);
         adoptingRef.current = true;
-        setError(null);
+        setIssue(null);
         call('createPlaceholder', hostId, cwd).then(function (response) {
           if (gen !== props.generationRef.current) return;
           setAdopting(false);
           adoptingRef.current = false;
           if (!response || !response.ok) {
-            setError(messageOfRemote(response, t('placeholderFailed')));
+            setIssue(remotePickerIssue('adopt', response, cwd, adopt));
             return;
           }
           var value = response.value;
           var localPath = value && typeof value.localPath === 'string' ? value.localPath : null;
           if (!localPath) {
-            setError(t('placeholderFailed') + ': missing localPath');
+            var invalid = remotePickerIssue('adopt', value, cwd, adopt);
+            invalid.kind = 'invalid';
+            if (!invalid.detail) invalid.detail = 'missing localPath';
+            setIssue(invalid);
             return;
           }
           reportOutcome(onPicked, localPath);
@@ -11911,7 +12245,7 @@ window.__ModuleLoader__.load({
           if (gen !== props.generationRef.current) return;
           setAdopting(false);
           adoptingRef.current = false;
-          setError(messageOf(err));
+          setIssue(remotePickerIssue('adopt', err, cwd, adopt));
         });
       }
 
@@ -11944,6 +12278,13 @@ window.__ModuleLoader__.load({
         // Do not steal focus to the input behind the TOFU dialog (typing would filter
         // the obscured list and Enter could start another listing).
         if (phase !== 'browse' || loading || adopting || trustInfo) return;
+        if (pendingPathFocusRef.current) {
+          pendingPathFocusRef.current = false;
+          if (pathInputRef.current && typeof pathInputRef.current.focus === 'function') {
+            pathInputRef.current.focus();
+            return;
+          }
+        }
         if (filterRef.current && typeof filterRef.current.focus === 'function') filterRef.current.focus();
       }, [phase, cwd, loading, trustInfo]);
 
@@ -11954,11 +12295,12 @@ window.__ModuleLoader__.load({
         });
         var emptyOrError = null;
         if (phase === 'error') {
-          emptyOrError = React.createElement(StatusNote, {
-            state: 'error',
-            text: loadError || t('loadHostsFailed'),
-            onRetry: function () { reloadHosts(); },
-            retryLabel: t('retry')
+          var hostIssue = hostsIssue || {
+            operation: 'hosts', kind: 'unknown', detail: '', path: '', retry: reloadHosts,
+          };
+          emptyOrError = React.createElement(PickerIssueCard, {
+            t: t, issue: hostIssue,
+            onRetry: remotePickerIssueRetryable(hostIssue.kind) && typeof hostIssue.retry === 'function' ? hostIssue.retry : null,
           });
         } else if (phase === 'empty') {
           // Remote empty state: value-directed text + a "go add host" CTA (clicking it
@@ -12032,7 +12374,10 @@ window.__ModuleLoader__.load({
               onClick: function () { setNewFolder(false); setNewFolderDraft(''); setNewFolderError(null); }
             }, React.createElement(IconCloseOutlineRegular, { size: 13 }))
           ),
-          newFolderError ? React.createElement('div', { className: 'dsh-remote-newfolder-error', role: 'alert' }, newFolderError) : null
+          newFolderError ? React.createElement(PickerIssueCard, {
+            t: t, issue: newFolderError,
+            onRetry: remotePickerIssueRetryable(newFolderError.kind) ? retryNewFolder : null,
+          }) : null
         ) : null;
         var rows;
         if (visible.length === 0 && !newFolder) {
@@ -12092,12 +12437,37 @@ window.__ModuleLoader__.load({
         } else {
           hostSwitcher = React.createElement('span', { className: 'dsh-remote-hint' }, t('hostPh'));
         }
-        var errorNode = error ? React.createElement(StatusNote, {
-          state: 'error',
-          text: error,
-          onRetry: retry,
-          retryLabel: t('retry')
+        var errorNode = issue ? React.createElement(PickerIssueCard, {
+          t: t, issue: issue,
+          onRetry: remotePickerIssueRetryable(issue.kind) && typeof issue.retry === 'function' ? retry : null,
         }) : null;
+        var pathInput = React.createElement('input', {
+          ref: pathInputRef,
+          type: 'text',
+          className: 'dsh-remote-path-input',
+          value: pathDraft,
+          placeholder: t('pathPh'),
+          'aria-label': t('pathLabel'),
+          title: pathDraft || cwd,
+          autoComplete: 'off',
+          autoCorrect: 'off',
+          spellCheck: false,
+          disabled: loading || adopting || busy || newFolderBusy,
+          onChange: function (event) {
+            setPathDraft(event.target.value);
+            if (pathError) setPathError(null);
+            if (issue) setIssue(null);
+          },
+          onKeyDown: function (event) {
+            if (event.key !== 'Enter') return;
+            if (event.nativeEvent && event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            submitPath();
+          }
+        });
+        var pathErrorNode = pathError ? React.createElement('div', {
+          className: 'dsh-remote-path-error', role: 'alert'
+        }, pathInputMessage(pathError)) : null;
         // Type-ahead: typing the first letters narrows the current directory; Enter
         // opens the first matching folder. The input is disabled while a listing or
         // adopt is in flight so keystrokes never race a navigation.
@@ -12112,7 +12482,7 @@ window.__ModuleLoader__.load({
             autoComplete: 'off',
             autoCorrect: 'off',
             spellCheck: false,
-            disabled: loading || adopting || busy,
+            disabled: loading || adopting || busy || pathBlocked,
             onChange: function (event) { setFilter(event.target.value); },
             onKeyDown: function (event) {
               if (event.key !== 'Enter' || filter.trim() === '') return;
@@ -12143,19 +12513,23 @@ window.__ModuleLoader__.load({
             },
               React.createElement(IconChevronLeftOutlineRegular, { size: 13 }),
               React.createElement('span', null, t('back'))),
-            React.createElement('span', { className: 'dsh-remote-path', title: cwd }, cwd),
-            React.createElement(Button, { variant: 'ghost', size: 'sm', disabled: loading || adopting, onClick: goHome, title: t('home') }, t('home'))
+            pathInput,
+            React.createElement(Button, {
+              variant: 'ghost', size: 'sm',
+              disabled: loading || adopting, onClick: goHome, title: t('home')
+            }, t('home'))
           ),
+          pathErrorNode,
           filterInput
         );
         body = React.createElement('div', { className: 'dsh-remote-browse' },
           hostHeader,
-          rows,
+          pathBlocked ? null : rows,
           loading ? React.createElement('div', { className: 'dsh-remote-hint' }, t('loading')) : null,
           errorNode,
           React.createElement('div', { className: 'dsh-remote-footer' },
             !newFolder ? React.createElement(Button, {
-              variant: 'outline', size: 'sm', disabled: !cwd || loading || adopting || busy || newFolderBusy,
+              variant: 'outline', size: 'sm', disabled: !cwd || pathBlocked || loading || adopting || busy || newFolderBusy,
               icon: React.createElement(IconPlusOutlineRegular, { size: 13 }),
               onClick: toggleNewFolder
             }, t('local.newFolder')) : null,
@@ -12164,7 +12538,7 @@ window.__ModuleLoader__.load({
               React.createElement(Button, {
                 variant: 'primary',
                 size: 'sm',
-                disabled: !cwd || loading || busy || adopting,
+                disabled: !cwd || pathBlocked || loading || busy || adopting,
                 onClick: adopt
               }, adopting ? t('using') : t('use'))
             )
@@ -15520,6 +15894,10 @@ window.__ModuleLoader__.load({
       remoteEntryIcon: remoteEntryIcon,
       connectionTestSteps: connectionTestSteps,
       remoteHostPickerLabel: remoteHostPickerLabel,
+      normalizeRemoteDirDraft: normalizeRemoteDirDraft,
+      remotePickerFailureKind: remotePickerFailureKind,
+      remotePickerIssueRetryable: remotePickerIssueRetryable,
+      RemoteFlowBody: RemoteFlowBody,
     };
 
     return { apply: apply, inject: inject, __internals: __internals };

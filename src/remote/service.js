@@ -1352,6 +1352,16 @@ export class SshRemoteService extends Service {
     if (aq.result === 'host-key-unknown') return hostKeyUnknownResult(aq.err); // TOFU: return a value, not throw (the gateway drops structured fields)
     const conn = aq.conn;
     const fs = await conn.fs();
+    // A typed path is new here. Without this check `find <file>` succeeds with
+    // no children, so a regular file would look like an empty directory and
+    // could be adopted as a workspace. stat() follows a symlink to a directory.
+    const targetStat = await fs.stat(target);
+    if (!targetStat) {
+      throw new SshError({ hostId: id, stage: 'sftp-readdir', message: 'listRemoteDir: remote path does not exist' });
+    }
+    if (targetStat.type !== 'directory') {
+      throw new SshError({ hostId: id, stage: 'sftp-readdir', message: 'listRemoteDir: remote path is not a directory' });
+    }
     const entries = await fs.listDir(target);
     return entries
       .map((e) => Object.assign({

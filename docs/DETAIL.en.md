@@ -13,7 +13,7 @@ Import a host from `~/.ssh/config` or add it in DSH, then choose a remote direct
 ## Getting started
 
 1. Open **SSH connections** in the left sidebar. Add a host or import one from `~/.ssh/config`, then test the connection and confirm the host fingerprint.
-2. Start a new session, choose the host, and select a remote directory as the workspace.
+2. Start a new session, choose the host, and select a remote directory as the workspace. You can also edit the directory field: enter an absolute path or a `~/` path and press Enter. Only a directory that opens successfully can be selected, and **Home** still returns to the home directory on the server.
 3. Open **Workspace files** from the right sidebar's **+** menu. With Better Sidebar enabled, the entry uses its **Files** label.
 
 ## Requirements and limits
