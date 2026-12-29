@@ -821,17 +821,21 @@ test('hostWorkspaces lists only placeholder workspaces bound to one host, with t
   ctx.dispose?.();
 });
 
-test('workspacePresence reports the host display name for the sidebar chip', async () => {
+test('workspacePresence reports the host display name and connection folder for the sidebar chip', async () => {
   const ctx = new Context();
   const svc = new SshRemoteService(ctx, { testConnection: async () => ({ ok: true, banner: 'ok' }) });
   svc.env = { DSH_SSH_REMOTE_ROOT: '/tmp/dsh-presence-root' };
-  svc.setStoredResolver((id) => (id === 'h1' ? { id: 'h1', name: '  build-box  ' } : undefined));
+  svc.setStoredResolver((id) => (id === 'h1' ? { id: 'h1', name: '  build-box  ', folderId: 'f2' } : undefined));
+  svc.setFoldersTable(makeHostsTable({
+    f1: { id: 'f1', name: '客户 A', parentId: '' },
+    f2: { id: 'f2', name: '数据库', parentId: 'f1' },
+  }));
   svc.resolveWorkspaceRegistry = () => ({
     list: () => [{ id: 'w1', path: '/tmp/dsh-presence-root/h1/' + encodeRemotePath('/srv/app') }],
   });
   const result = await svc.workspacePresence();
   assert.deepEqual(result.states, [{
-    workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', remotePath: '/srv/app', status: 'online',
+    workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', hostFolder: '客户 A / 数据库', remotePath: '/srv/app', status: 'online',
   }]);
   ctx.dispose?.();
 });
@@ -1322,8 +1326,12 @@ test('workspaceHosts maps placeholder workspaces without probing a host', async 
   const svc = new SshRemoteService(ctx, pool);
   svc.env = { DSH_SSH_REMOTE_ROOT: '/tmp/dsh-presence-root' };
   svc.setStoredResolver((id) => (id === 'h1'
-    ? { id: 'h1', name: 'build-box', host: 'a.example', port: 22, user: 'u', auth: { type: 'key' } }
+    ? { id: 'h1', name: 'build-box', host: 'a.example', port: 22, user: 'u', auth: { type: 'key' }, folderId: 'f2' }
     : undefined));
+  svc.setFoldersTable(makeHostsTable({
+    f1: { id: 'f1', name: '客户 A', parentId: '' },
+    f2: { id: 'f2', name: '数据库', parentId: 'f1' },
+  }));
   svc.resolveWorkspaceRegistry = () => ({
     list: () => [
       { id: 'w1', path: '/tmp/dsh-presence-root/h1/' + encodeRemotePath('/srv/app') },
@@ -1332,8 +1340,8 @@ test('workspaceHosts maps placeholder workspaces without probing a host', async 
     ],
   });
   const index = await svc.workspaceHosts();
-  assert.deepEqual(index.states.map((s) => [s.workspaceId, s.hostId, s.hostName, s.remotePath]), [
-    ['w1', 'h1', 'build-box', '/srv/app'],
+  assert.deepEqual(index.states.map((s) => [s.workspaceId, s.hostId, s.hostName, s.hostFolder, s.remotePath]), [
+    ['w1', 'h1', 'build-box', '客户 A / 数据库', '/srv/app'],
   ]);
   // Identity is registry-only: decorating a row must not dial the host.
   assert.equal(probed, 0);

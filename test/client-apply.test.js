@@ -960,8 +960,8 @@ test('file rows use the platform file-type artwork with a glyph fallback', () =>
 test('presence paint marks remote rows and clears them when the host state disappears', async () => {
   rows = [fakeRow('w1', { title: true }), fakeRow('w2', { title: true })];
   let states = [
-    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' },
-    { workspaceId: 'w2', hostId: 'h2', hostName: 'devuser', status: 'offline' },
+    { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', hostFolder: '客户 A / 数据库', status: 'online' },
+    { workspaceId: 'w2', hostId: 'h2', hostName: 'devuser', hostFolder: '运维', status: 'offline' },
   ];
   const ssh = { workspacePresence: async () => ({ ok: true, value: { states } }) };
   const { ctx } = makeCtx(ssh);
@@ -972,20 +972,32 @@ test('presence paint marks remote rows and clears them when the host state disap
   assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
   assert.equal(rows[0].getAttribute('data-ssh-remote'), '');
   assert.equal(rows[0].titleNode.getAttribute('data-ssh-host'), 'build-box');
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-folder'), '客户 A / 数据库');
+  assert.equal(rows[0].getAttribute('title'), 'presence.online · build-box · 客户 A / 数据库');
   assert.equal(rows[1].getAttribute('data-ssh-presence'), 'offline');
   assert.equal(rows[1].titleNode.getAttribute('data-ssh-host'), 'devuser');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-folder'), '运维');
+
+  // Moving the host back to the connection-tree root removes only the folder suffix.
+  states[0] = { workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', hostFolder: '', status: 'online' };
+  await intervals[intervals.length - 1]();
+  await tick();
+  assert.equal(rows[0].titleNode.hasAttribute('data-ssh-folder'), false);
+  assert.equal(rows[0].getAttribute('title'), 'presence.online · build-box');
 
   // The host dropped the remote workspace: the next poll paints it away.
   rows = [fakeRow('w2', { title: true })];
   rows[0].setAttribute('data-ssh-presence', 'offline');
   rows[0].setAttribute('data-ssh-remote', '');
   rows[0].titleNode.setAttribute('data-ssh-host', 'devuser');
+  rows[0].titleNode.setAttribute('data-ssh-folder', '运维');
   states = [{ workspaceId: 'w1', hostId: 'h1', hostName: 'build-box', status: 'online' }];
   await intervals[intervals.length - 1]();
   await tick();
   assert.equal(rows[0].hasAttribute('data-ssh-presence'), false);
   assert.equal(rows[0].hasAttribute('data-ssh-remote'), false);
   assert.equal(rows[0].titleNode.hasAttribute('data-ssh-host'), false);
+  assert.equal(rows[0].titleNode.hasAttribute('data-ssh-folder'), false);
 });
 
 test('rows that render after the plugin loads get an immediate probe', async () => {
@@ -1079,6 +1091,39 @@ test('workspaceHosts paints the remote icon and host chip before presence return
   ] } });
   await tick();
   assert.equal(rows[0].getAttribute('data-ssh-presence'), 'online');
+});
+
+test('same-named connections in different folders are distinguishable in the workspace list', async () => {
+  rows = [fakeRow('w1', { title: true }), fakeRow('w2', { title: true })];
+  let release = null;
+  const presence = new Promise((resolve) => { release = resolve; });
+  const ssh = {
+    workspaceHosts: async () => ({ ok: true, value: { states: [
+      { workspaceId: 'w1', hostId: 'h1', hostName: '腾讯云', hostFolder: '客户 A / 生产', remotePath: '/srv/app' },
+      { workspaceId: 'w2', hostId: 'h2', hostName: '腾讯云', hostFolder: '客户 B / 测试', remotePath: '/srv/app' },
+    ] } }),
+    workspacePresence: () => presence,
+  };
+  const { ctx } = makeCtx(ssh);
+  loaded.factory(requireStub).apply(ctx);
+  await tick();
+  await tick();
+
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-host'), '腾讯云');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-host'), '腾讯云');
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-folder'), '客户 A / 生产');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-folder'), '客户 B / 测试');
+  assert.notEqual(rows[0].getAttribute('title'), rows[1].getAttribute('title'));
+  assert.equal(rows[0].getAttribute('title'), '腾讯云 · 客户 A / 生产');
+  assert.equal(rows[1].getAttribute('title'), '腾讯云 · 客户 B / 测试');
+
+  release({ ok: true, value: { states: [
+    { workspaceId: 'w1', hostId: 'h1', hostName: '腾讯云', hostFolder: '客户 A / 生产', status: 'online' },
+    { workspaceId: 'w2', hostId: 'h2', hostName: '腾讯云', hostFolder: '客户 B / 测试', status: 'offline' },
+  ] } });
+  await tick();
+  assert.equal(rows[0].titleNode.getAttribute('data-ssh-folder'), '客户 A / 生产');
+  assert.equal(rows[1].titleNode.getAttribute('data-ssh-folder'), '客户 B / 测试');
 });
 
 test('a failed presence call retries without waiting for the 10s tick', async () => {

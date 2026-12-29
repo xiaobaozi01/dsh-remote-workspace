@@ -3535,12 +3535,13 @@ window.__ModuleLoader__.load({
       '[data-row-key^="workspace:"][data-ssh-presence="offline"]::after{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.16)}',
       '[data-row-key^="workspace:"]:hover::after{display:none}',
       // A remote workspace swaps the stock folder glyph for a small server mark
-      // (same slot position, theme colour) and shows the host as a chip before the
-      // project name, so "host / project" no longer has to be one string.
+      // (same slot position, theme colour) and shows the host (plus its connection
+      // folder path when grouped) as a chip before the project name.
       '[data-ssh-remote] > span:first-child{display:none}',
       '[data-ssh-remote]::before{content:"";flex:none;width:16px;height:16px;background:currentColor;color:var(--dsw-alias-label-tertiary,#9a9a9a);-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Crect%20x%3D%222%22%20y%3D%222.6%22%20width%3D%2212%22%20height%3D%224.6%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%228.8%22%20width%3D%2212%22%20height%3D%224.6%22%20rx%3D%221.2%22%2F%3E%3Ccircle%20cx%3D%224.4%22%20cy%3D%224.9%22%20r%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%224.4%22%20cy%3D%2211.1%22%20r%3D%22.8%22%2F%3E%3C%2Fsvg%3E") no-repeat center/contain;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Crect%20x%3D%222%22%20y%3D%222.6%22%20width%3D%2212%22%20height%3D%224.6%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%228.8%22%20width%3D%2212%22%20height%3D%224.6%22%20rx%3D%221.2%22%2F%3E%3Ccircle%20cx%3D%224.4%22%20cy%3D%224.9%22%20r%3D%22.8%22%2F%3E%3Ccircle%20cx%3D%224.4%22%20cy%3D%2211.1%22%20r%3D%22.8%22%2F%3E%3C%2Fsvg%3E") no-repeat center/contain}',
       '[data-ssh-remote]:hover::before{display:none}',
       '[data-ssh-host]::before{content:attr(data-ssh-host);display:inline-block;margin-inline-end:6px;padding:0 5px;border-radius:5px;background:var(--dsw-alias-bg-layer-2,#2a2b30);color:var(--dsw-alias-label-secondary,#b8b8b8);font-size:10px;line-height:16px;vertical-align:middle;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '[data-ssh-host][data-ssh-folder]::before{content:attr(data-ssh-host) " · " attr(data-ssh-folder);max-width:180px}',
       "@media (max-width:560px){.tk-form-grid{grid-template-columns:1fr}.tk-col-2,.tk-col-3,.tk-col-4,.tk-col-6{grid-column:1/-1}.tk-card{flex-direction:column}.tk-card-actions{width:100%;justify-content:flex-end}}",
       // ---------- v0.4 redesign: connection manager ----------
       "@keyframes tk-rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}",
@@ -14557,6 +14558,7 @@ window.__ModuleLoader__.load({
       var ATTR = "data-ssh-presence";
       var REMOTE_ATTR = "data-ssh-remote";
       var HOST_ATTR = "data-ssh-host";
+      var FOLDER_ATTR = "data-ssh-folder";
       var stateById = {};
       var identityById = {};
       var knownKeys = {};
@@ -14601,14 +14603,20 @@ window.__ModuleLoader__.load({
         row.removeAttribute(ATTR);
         row.removeAttribute(REMOTE_ATTR);
         var title = titleNode(row);
-        if (title) title.removeAttribute(HOST_ATTR);
+        if (title) {
+          title.removeAttribute(HOST_ATTR);
+          title.removeAttribute(FOLDER_ATTR);
+        }
       }
       function identityFromStates(states) {
         var next = {};
         for (var i = 0; i < states.length; i++) {
           var state = states[i];
           if (state && typeof state.workspaceId === "string") {
-            next[state.workspaceId] = { hostName: typeof state.hostName === "string" ? state.hostName : "" };
+            next[state.workspaceId] = {
+              hostName: typeof state.hostName === "string" ? state.hostName : "",
+              hostFolder: typeof state.hostFolder === "string" ? state.hostFolder : "",
+            };
           }
         }
         return next;
@@ -14666,6 +14674,8 @@ window.__ModuleLoader__.load({
           if (!row.hasAttribute(REMOTE_ATTR)) row.setAttribute(REMOTE_ATTR, "");
           var host = identity && typeof identity.hostName === "string" ? identity.hostName
             : (info && typeof info.hostName === "string" ? info.hostName : "");
+          var folder = identity && typeof identity.hostFolder === "string" ? identity.hostFolder
+            : (info && typeof info.hostFolder === "string" ? info.hostFolder : "");
           var title = titleNode(row);
           if (title) {
             if (host) {
@@ -14673,20 +14683,30 @@ window.__ModuleLoader__.load({
             } else if (title.hasAttribute(HOST_ATTR)) {
               title.removeAttribute(HOST_ATTR);
             }
+            if (host && folder) {
+              if (title.getAttribute(FOLDER_ATTR) !== folder) title.setAttribute(FOLDER_ATTR, folder);
+            } else if (title.hasAttribute(FOLDER_ATTR)) {
+              title.removeAttribute(FOLDER_ATTR);
+            }
           }
+          // Keep the same order as the connection pickers: host name, then folder
+          // path. The row tooltip keeps the full label readable when the chip clips.
+          var hostLabel = host + (folder ? " · " + folder : "");
           // The dot still needs reachability: identity alone only proves "remote".
           var status = info && (info.status === "online" || info.status === "offline") ? info.status : null;
+          var statusLabel = status === null ? ""
+            : t(status === "online" ? "presence.online" : "presence.offline");
+          var tip = statusLabel + (statusLabel && hostLabel ? " · " : "") + hostLabel;
+          if (tip) {
+            if (row.getAttribute("title") !== tip) row.setAttribute("title", tip);
+          } else if (row.hasAttribute(REMOTE_ATTR)) {
+            row.removeAttribute("title");
+          }
           if (status === null) {
-            if (row.hasAttribute(ATTR)) {
-              row.removeAttribute(ATTR);
-              row.removeAttribute("title");
-            }
+            if (row.hasAttribute(ATTR)) row.removeAttribute(ATTR);
             continue;
           }
-          if (row.getAttribute(ATTR) !== status) {
-            row.setAttribute(ATTR, status);
-            row.setAttribute("title", t(status === "online" ? "presence.online" : "presence.offline"));
-          }
+          if (row.getAttribute(ATTR) !== status) row.setAttribute(ATTR, status);
         }
         if (sawNewRow) {
           refreshIdentity();
@@ -14728,6 +14748,7 @@ window.__ModuleLoader__.load({
                 next[state.workspaceId] = {
                   status: state.status,
                   hostName: typeof state.hostName === "string" ? state.hostName : "",
+                  hostFolder: typeof state.hostFolder === "string" ? state.hostFolder : "",
                 };
               }
             }

@@ -60,6 +60,10 @@ test('connection error is one line with a details action', () => {
   assert.match(source, /t\('remoteFiles\.errorDetail'\)/);
 });
 
+test('workspace host chip includes the connection folder after the host name', () => {
+  assert.match(source, /\[data-ssh-host\]\[data-ssh-folder\]::before\{content:attr\(data-ssh-host\) " · " attr\(data-ssh-folder\)/);
+});
+
 test('connection test dialog labels every literal key in both locales', () => {
   function block(start, end) {
     const from = source.indexOf(start);

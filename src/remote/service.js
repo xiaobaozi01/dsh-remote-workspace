@@ -25,7 +25,7 @@ import { encodeRemotePath, mapLocalToRemote, remoteRoot } from '../workspace/rou
 import { HOST_TYPERT_CONTRIBUTION, REMOTE_SERVICE, assertContributionShape } from './contract.js';
 import { summarizeCopyItems } from './copy-report.js';
 import { mergeTestConfig, mergeHostPatch, validateHostConfig, formatHostErrors, redactHosts, hostsSecretsList } from '../hosts/model.js';
-import { validateFolderConfig, folderNameTaken, canMoveFolder, folderSubtreeIds } from '../hosts/model.js';
+import { validateFolderConfig, folderNameTaken, canMoveFolder, folderSubtreeIds, folderPath } from '../hosts/model.js';
 import { readHostsDoc } from '../hosts/domain.js';
 import { remoteTextWindow, pageOf, queueTerminalCwd, clearTerminalCwd } from '../compat/ui-bridge.js';
 import { lsMetaOf } from '../files/ls.js';
@@ -1715,11 +1715,14 @@ export class SshRemoteService extends Service {
    * the reversible router (`<root>/<hostId>/<base64url>`) and the stored host
    * records — it never dials. Hosts that are no longer configured are skipped,
    * so their rows get no identity (no icon, no dot).
+   * hostFolder is the connection-tree path ('' when ungrouped), so sidebar
+   * labels distinguish same-named connections that live in different folders.
    * @param entities workspace registry entities (registry.list()).
-   * @returns [{ workspaceId, hostId, hostName, remotePath }]
+   * @returns [{ workspaceId, hostId, hostName, hostFolder, remotePath }]
    */
   _remoteWorkspaceStates(entities) {
     const states = [];
+    const folders = this.readFolders();
     for (const entity of Array.isArray(entities) ? entities : []) {
       const localPath = entity && typeof entity.path === 'string' ? entity.path : '';
       let mapped;
@@ -1737,7 +1740,8 @@ export class SshRemoteService extends Service {
       }
       if (!cfg || typeof cfg !== 'object') continue;
       const hostName = typeof cfg.name === 'string' && cfg.name.trim().length > 0 ? cfg.name.trim() : mapped.hostId;
-      states.push({ workspaceId: String(entity.id ?? ''), hostId: mapped.hostId, hostName, remotePath: mapped.remotePath });
+      const hostFolder = folderPath(folders, cfg.folderId);
+      states.push({ workspaceId: String(entity.id ?? ''), hostId: mapped.hostId, hostName, hostFolder, remotePath: mapped.remotePath });
     }
     return states;
   }
@@ -1748,7 +1752,7 @@ export class SshRemoteService extends Service {
    * Backs the server icon and host chip so a row renders as remote immediately,
    * instead of waiting for workspacePresence's reachability round-trip. Local
    * reads only: no SSH dial, no title migration (workspacePresence owns that).
-   * @returns { states: [{ workspaceId, hostId, hostName, remotePath }] }
+   * @returns { states: [{ workspaceId, hostId, hostName, hostFolder, remotePath }] }
    */
   workspaceHosts() {
     const registry = this.resolveWorkspaceRegistry();
@@ -1771,7 +1775,7 @@ export class SshRemoteService extends Service {
    * (unreachable, auth rejected, unknown host key) is reported as "offline"
    * instead of thrown, so one dead host never blanks the whole list. Hosts that
    * are no longer configured are skipped — their rows get no dot.
-   * @returns { states: [{ workspaceId, hostId, hostName, remotePath, status: 'online'|'offline' }] }
+   * @returns { states: [{ workspaceId, hostId, hostName, hostFolder, remotePath, status: 'online'|'offline' }] }
    */
   async workspacePresence() {
     const registry = this.resolveWorkspaceRegistry();
