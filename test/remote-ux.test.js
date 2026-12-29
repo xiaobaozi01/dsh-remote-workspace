@@ -81,8 +81,9 @@ test('connection test dialog labels every literal key in both locales', () => {
     assert.ok(zh.has(key), `Chinese settings.ssh dictionary is missing ${key}`);
     assert.ok(en.has(key), `English settings.ssh dictionary is missing ${key}`);
   }
+  assert.ok(referenced.has('conn.testing'));
   assert.ok(referenced.has('testing'));
-  assert.match(dialog, /var overall = testing \? t\('testing'\) :/);
+  assert.match(dialog, /var overall = testing \? t\('conn\.testing'\) :/);
 });
 
 test('owner column is last and aligned with the header owner label', () => {

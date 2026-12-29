@@ -702,6 +702,7 @@ window.__ModuleLoader__.load({
       "conn.testSuccess": "测试成功",
       "conn.testWarn": "连接成功 · SFTP 不可用",
       "conn.testFailed": "测试失败",
+      "conn.testing": "正在测试…",
       "conn.testInProgress": "正在连接服务器，请稍候…",
       "conn.retest": "重新测试",
       "conn.totalTime": "总耗时：{ms} ms",
@@ -1405,6 +1406,7 @@ window.__ModuleLoader__.load({
       "conn.testSuccess": "Test passed",
       "conn.testWarn": "Connected · SFTP unavailable",
       "conn.testFailed": "Test failed",
+      "conn.testing": "Testing…",
       "conn.testInProgress": "Connecting to the server…",
       "conn.retest": "Test again",
       "conn.totalTime": "Total: {ms} ms",
@@ -10501,7 +10503,7 @@ window.__ModuleLoader__.load({
         : authMode === 'agent' ? t('field.authAgent') : t('field.authKey');
       var timeout = Math.max(1, Math.round(Number(host.connectTimeoutMs || 10000) / 1000));
       var sftpWarn = !testing && ok && result && result.sftpOk === false;
-      var overall = testing ? t('testing') : ok ? (sftpWarn ? t('conn.testWarn') : t('conn.testSuccess')) : t('conn.testFailed');
+      var overall = testing ? t('conn.testing') : ok ? (sftpWarn ? t('conn.testWarn') : t('conn.testSuccess')) : t('conn.testFailed');
       var tone = testing ? 'running' : ok ? (sftpWarn ? 'warn' : 'ok') : 'fail';
       return h(Modal, {
         open: true,
